@@ -239,8 +239,7 @@ function extractShortUnitCode(unitStr, floorStr) {
 // 3. 嚴格表頭優先序對應（先鎖定備註欄避免欄位覆蓋）
 // ---------------------------------------------------------
 function mapHeadersStrict(headers) {
-  const norm = headers.map(h => String(h || "").replace(/[
-\s]+/g, ""));
+  const norm = headers.map(h => String(h || "").replace(/[\s]+/g, ""));
   const used = new Set();
   const findCol = (patterns) => {
     for (const pat of patterns) {
@@ -1917,7 +1916,8 @@ function initApp() {
     const txt = document.getElementById("txtPasteData").value.trim();
     const defProj = document.getElementById("iptPasteProject").value.trim() || "貼上建案";
     if (!txt) { alert("請先貼上表格內容。"); return; }
-    const rows2d = txt.split(/?
+    const rows2d = txt.split(/
+?
 /).map(line => line.split("	"));
     const added = ingestTableMatrix(rows2d, defProj);
     if (added > 0) {
