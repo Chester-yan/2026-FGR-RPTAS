@@ -1124,7 +1124,7 @@ function renderInspector(rec) {
     </div>
 
     <div class="rounded-lg p-2.5 bg-[#EDF1D6]/70 border border-[#9DC08B]">
-      <div class="text-[11px] font-bold fgr-title mb-1">第六階段 PM 業務決策對策</div>
+      <div class="text-[11px] font-bold fgr-title mb-1">第六階段 PM 決策與銷售對策建議</div>
       <p class="text-xs leading-relaxed fgr-title">${qm.advice}</p>
     </div>
 
@@ -1291,7 +1291,7 @@ function exportPMXlsx() {
     "去化速度(%/月)": Number(r.speed.toFixed(2)),
     "實質月銷速(戶/月)": Number(r.monthlyUnits.toFixed(2)),
     "矩陣象限": QUADRANT_META[r.quadrant].name,
-    "PM 實務決策與對策": QUADRANT_META[r.quadrant].advice
+    "PM 決策與銷售對策建議": QUADRANT_META[r.quadrant].advice
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
