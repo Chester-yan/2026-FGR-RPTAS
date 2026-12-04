@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2026 FGR-RPTAS 區域房型分析系統 — 第五階段 2×2 競爭力交叉診斷矩陣</title>
+  <!-- External Libraries (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Custom Stylesheet -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="min-h-screen antialiased">
+
+  <div class="max-w-[1440px] mx-auto px-3 sm:px-5 py-4 space-y-4">
+
+    <!-- ===================================================== -->
+    <!-- Top Header Banner                                     -->
+    <!-- ===================================================== -->
+    <header class="fgr-header rounded-2xl px-5 py-4 shadow-md">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <span class="fgr-badge-header">2026 FGR-RPTAS</span>
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">區域房型分析系統 — 第五階段 2×2 競爭力交叉診斷矩陣</h1>
+          </div>
+          <p class="fgr-header-sub text-xs sm:text-sm mt-1">
+            精準清洗與簡潔標籤版：嚴格表頭防碰撞、純解約排除 / 合併戶納圖、2D 氣泡防重疊演算法與第六階段 PM 決策診斷
+          </p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap no-print">
+          <button type="button" id="btnLoadDemo" class="fgr-btn-accent">載入信義五案 27 戶完稿資料</button>
+          <button type="button" id="btnTplXlsx" class="fgr-btn-ghost">下載 15 欄範本 (.xlsx)</button>
+          <button type="button" id="btnTplCsv" class="fgr-btn-ghost">下載範本 (.csv)</button>
+          <button type="button" id="btnPrintPdf" class="fgr-btn-print">列印 / 輸出 A4 PDF</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ===================================================== -->
+    <!-- Section 1: Multi-Project Data Import & Management     -->
+    <!-- ===================================================== -->
+    <section class="fgr-card p-4 sm:p-5 no-print">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="fgr-step-num">1</span>
+          <div>
+            <h2 class="text-sm sm:text-base font-bold fgr-title">多建案《各房型分析表》匯入與資料管理</h2>
+            <p class="text-xs fgr-muted">支援同時匯入多個 .xlsx / .xls / .csv 檔案；自動跳過全案總計列、還原 Excel 日期化戶數與小數去化速度</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" id="btnOpenPaste" class="fgr-btn-secondary">貼上 Excel / Sheets 資料</button>
+          <button type="button" id="btnOpenManual" class="fgr-btn-outline">+ 手動新增單筆戶型</button>
+          <button type="button" id="btnClearAll" class="fgr-btn-danger">清空所有資料</button>
+        </div>
+      </div>
+
+      <!-- Drop Zone -->
+      <div id="dropZone" class="fgr-dropzone rounded-xl p-5 text-center cursor-pointer transition">
+        <input type="file" id="fileInput" class="hidden" multiple accept=".xlsx,.xls,.csv" />
+        <div class="flex flex-col items-center gap-1.5">
+          <svg class="w-8 h-8 fgr-icon-forest" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+          </svg>
+          <div class="text-sm font-bold fgr-title">點擊選取或拖曳多個《各房型分析表》至此處</div>
+          <div class="text-xs fgr-muted">自動淨化檔名擷取建案名稱（如 20261202_華誼信義-閱翠_完稿版.xlsx → 華誼信義-閱翠），亦支援含「建案名稱」欄之五案彙整總表</div>
+        </div>
+      </div>
+
+      <!-- Imported Projects List -->
+      <div class="mt-3">
+        <div class="text-xs font-semibold fgr-muted mb-1.5">已匯入建案清單（可直接修改案名或單獨移除）：</div>
+        <div id="projectTagList" class="flex flex-wrap gap-2"></div>
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- Section 2: Research Audit Engine Status Bar & Drawer  -->
+    <!-- ===================================================== -->
+    <section class="fgr-card p-3.5 sm:px-5 no-print">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+        <div class="flex items-center flex-wrap gap-x-4 gap-y-1.5 text-xs sm:text-sm">
+          <span class="font-bold fgr-title">研究除錯稽核引擎</span>
+          <span class="fgr-muted">總匯入戶型：<strong id="auditTotal" class="fgr-title">0</strong></span>
+          <span class="flex items-center gap-1"><span class="fgr-dot bg-emerald-500"></span>有效上圖：<strong id="auditValid" class="text-emerald-700">0</strong></span>
+          <span class="flex items-center gap-1"><span class="fgr-dot bg-rose-500"></span>已排除解約戶：<strong id="auditCancel" class="text-rose-700">0</strong></span>
+          <span class="flex items-center gap-1"><span class="fgr-dot bg-amber-500"></span>已隔離極端戶：<strong id="auditOutlier" class="text-amber-700">0</strong></span>
+          <span class="flex items-center gap-1"><span class="fgr-dot bg-slate-400"></span>缺漏分數/未成交：<strong id="auditMissing" class="text-slate-600">0</strong></span>
+        </div>
+        <button type="button" id="btnToggleAudit" class="fgr-btn-outline text-xs self-start md:self-auto">
+          展開資料稽核與編修明細 ▾
+        </button>
+      </div>
+
+      <!-- Expandable Audit Drawer -->
+      <div id="auditDrawer" class="hidden mt-3 pt-3 border-t fgr-border-soft">
+        <div class="text-xs fgr-muted mb-2">
+          可於下方直接補填「房型分數(實得/及格)」、調整「去化速度(%/月)」或移除異常列，修改後立即重算基準線與矩陣圖。
+        </div>
+        <div class="overflow-x-auto max-h-80 border rounded-lg fgr-border-soft">
+          <table class="w-full text-xs text-left fgr-table">
+            <thead>
+              <tr>
+                <th class="px-2.5 py-2">狀態</th>
+                <th class="px-2.5 py-2">建案</th>
+                <th class="px-2.5 py-2">戶型</th>
+                <th class="px-2.5 py-2">房型</th>
+                <th class="px-2.5 py-2">純總價(萬)</th>
+                <th class="px-2.5 py-2">房型分數(實得/及格)</th>
+                <th class="px-2.5 py-2">達成率</th>
+                <th class="px-2.5 py-2">去化速度(%/月)</th>
+                <th class="px-2.5 py-2">稽核說明</th>
+                <th class="px-2.5 py-2 text-center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- Section 3: Stage 1 Segmentation & Matrix Controls     -->
+    <!-- ===================================================== -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4 no-print">
+
+      <!-- Card A: Stage 1 Central Bank Binary Segmentation -->
+      <div class="fgr-card p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs sm:text-sm font-bold fgr-title">第一階段：央行限貸二元分流</h3>
+          <span class="text-[11px] fgr-muted">115.9.18 信用管制</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="selCityLimit" class="block text-[11px] font-semibold fgr-muted mb-1">縣市限貸門檻</label>
+            <select id="selCityLimit" class="fgr-select w-full">
+              <option value="7000" selected>台北市 (7,000 萬)</option>
+              <option value="6000">新北市 (6,000 萬)</option>
+              <option value="4000">其他縣市 (4,000 萬)</option>
+            </select>
+          </div>
+          <div>
+            <label for="selPriceBasis" class="block text-[11px] font-semibold fgr-muted mb-1">分流認定口徑</label>
+            <select id="selPriceBasis" class="fgr-select w-full">
+              <option value="withParkingFirst" selected>含車位優先 (無則純總價)</option>
+              <option value="pureOnly">僅依純房屋總價判定</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <span class="block text-[11px] font-semibold fgr-muted mb-1.5">分流群組切換</span>
+          <div class="grid grid-cols-3 gap-1.5" id="segBtnGroup">
+            <button type="button" data-seg="A" class="fgr-seg-btn active">類別 A (剛需)</button>
+            <button type="button" data-seg="B" class="fgr-seg-btn">類別 B (豪宅)</button>
+            <button type="button" data-seg="ALL" class="fgr-seg-btn">全部顯示</button>
+          </div>
+        </div>
+
+        <div id="mixedSegWarning" class="hidden text-[11px] rounded-lg px-2.5 py-1.5 bg-amber-50 border border-amber-300 text-amber-800">
+          提醒：目前同時混算「剛需」與「高價豪宅」產品，依第一階段規範，建議分開計算區域基準線以避免融資條件干擾。
+        </div>
+      </div>
+
+      <!-- Card B: Homogeneous Room Group & Project Filters -->
+      <div class="fgr-card p-4 space-y-3">
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <h3 class="text-xs sm:text-sm font-bold fgr-title">同質房型群組篩選</h3>
+            <button type="button" id="btnToggleAllRooms" class="text-[11px] font-semibold fgr-link">全選 / 切換</button>
+          </div>
+          <div id="roomFilterList" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div class="pt-2 border-t fgr-border-soft">
+          <div class="flex items-center justify-between mb-1.5">
+            <h3 class="text-xs sm:text-sm font-bold fgr-title">建案篩選</h3>
+            <button type="button" id="btnToggleAllProjects" class="text-[11px] font-semibold fgr-link">全選 / 切換</button>
+          </div>
+          <div id="projectFilterList" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Card C: Cleansing Rules & Matrix Parameters -->
+      <div class="fgr-card p-4 space-y-2.5">
+        <h3 class="text-xs sm:text-sm font-bold fgr-title">清洗規則與矩陣顯示控制</h3>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" id="chkExcludeCancel" checked />
+            <span>排除純解約戶</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" id="chkExcludeMerged" />
+            <span>排除合併戶 (預設納圖)</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer sm:col-span-2">
+            <input type="checkbox" id="chkIsolateOutliers" checked />
+            <span>隔離露臺 / 1F / 爆量極端戶不計入基準線</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" id="chkShowOutliers" />
+            <span>虛線空心顯示極端戶</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" id="chkShowRecBand" checked />
+            <span>顯示建議帶 (130%~150%)</span>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1.5 border-t fgr-border-soft">
+          <div>
+            <label for="selXMetric" class="block text-[10px] font-semibold fgr-muted mb-0.5">X 軸指標</label>
+            <select id="selXMetric" class="fgr-select w-full text-xs">
+              <option value="speed" selected>去化速度 (%/月)</option>
+              <option value="monthlyUnits">月銷速 (戶/月)</option>
+              <option value="rate">去化率 (%)</option>
+            </select>
+          </div>
+          <div>
+            <label for="selXBench" class="block text-[10px] font-semibold fgr-muted mb-0.5">X 軸基準線</label>
+            <select id="selXBench" class="fgr-select w-full text-xs">
+              <option value="mean" selected>群組平均值</option>
+              <option value="median">群組中位數</option>
+            </select>
+          </div>
+          <div>
+            <label for="selColorMode" class="block text-[10px] font-semibold fgr-muted mb-0.5">氣泡配色</label>
+            <select id="selColorMode" class="fgr-select w-full text-xs">
+              <option value="quadrant" selected>依四象限著色</option>
+              <option value="project">依建案著色</option>
+            </select>
+          </div>
+          <div>
+            <label for="selLabelMode" class="block text-[10px] font-semibold fgr-muted mb-0.5">氣泡標籤</label>
+            <select id="selLabelMode" class="fgr-select w-full text-xs">
+              <option value="compact" selected>精簡案名+戶別</option>
+              <option value="unitOnly">僅顯示戶別</option>
+              <option value="none">隱藏標籤</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- Section 4: Regional Benchmark KPI Dashboard           -->
+    <!-- ===================================================== -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="fgr-kpi-card">
+        <div class="fgr-kpi-label">同質群組平均純單價</div>
+        <div class="fgr-kpi-value" id="kpiAvgUnitPrice">—</div>
+        <div class="fgr-kpi-sub" id="kpiUnitPriceRange">區間：—</div>
+      </div>
+      <div class="fgr-kpi-card">
+        <div class="fgr-kpi-label">同質群組平均純房屋總價</div>
+        <div class="fgr-kpi-value" id="kpiAvgTotalPrice">—</div>
+        <div class="fgr-kpi-sub" id="kpiTotalPriceRange">區間：—</div>
+      </div>
+      <div class="fgr-kpi-card">
+        <div class="fgr-kpi-label" id="kpiXBenchLabel">X 軸基準線（去化速度均值）</div>
+        <div class="fgr-kpi-value" id="kpiXBenchVal">—</div>
+        <div class="fgr-kpi-sub" id="kpiXBenchSub">有效樣本數：0 筆</div>
+      </div>
+      <div class="fgr-kpi-card">
+        <div class="fgr-kpi-label">平均及格基準達成率 (Y 軸)</div>
+        <div class="fgr-kpi-value" id="kpiAvgAchieve">—</div>
+        <div class="fgr-kpi-sub" id="kpiPassRatio">達標 (≥100%)：0 / 0 筆</div>
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- Section 5: Stage 5 2x2 Matrix Chart & Unit Inspector  -->
+    <!-- ===================================================== -->
+    <section class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+
+      <!-- Left 8 cols: Chart.js 2x2 Matrix -->
+      <div class="xl:col-span-8 fgr-card p-4 sm:p-5 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold fgr-title">2×2 區域房型競爭力交叉診斷矩陣</h2>
+            <p class="text-xs fgr-muted">Y 軸固定以 100%（實得總分 ＝ 動態及格底線）切分；氣泡面積正比於純房屋總價（萬元）</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap no-print">
+            <div class="inline-flex rounded-lg border fgr-border-sage overflow-hidden text-xs">
+              <button type="button" id="btnZoomAuto" class="fgr-zoom-btn active">自動全距</button>
+              <button type="button" id="btnZoomFocus" class="fgr-zoom-btn">聚焦主力區 (0~4.5%)</button>
+            </div>
+            <button type="button" id="btnExportPng" class="fgr-btn-secondary text-xs">匯出矩陣圖 PNG</button>
+          </div>
+        </div>
+
+        <!-- Bubble Size & Quadrant Legend -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs fgr-muted mb-2 pb-2 border-b fgr-border-soft">
+          <div class="flex items-center gap-3 flex-wrap">
+            <span class="font-semibold fgr-title">氣泡大小（純總價）：</span>
+            <span class="inline-flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full fgr-bubble-sample"></span>2,000萬</span>
+            <span class="inline-flex items-center gap-1"><span class="inline-block w-4 h-4 rounded-full fgr-bubble-sample"></span>4,000萬</span>
+            <span class="inline-flex items-center gap-1"><span class="inline-block w-5 h-5 rounded-full fgr-bubble-sample"></span>6,000萬+</span>
+          </div>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <span class="inline-flex items-center gap-1"><span class="fgr-dot bg-emerald-500"></span>Q1 標竿熱銷</span>
+            <span class="inline-flex items-center gap-1"><span class="fgr-dot bg-blue-500"></span>Q2 價格抗性</span>
+            <span class="inline-flex items-center gap-1"><span class="fgr-dot bg-rose-500"></span>Q3 結構硬傷</span>
+            <span class="inline-flex items-center gap-1"><span class="fgr-dot bg-amber-500"></span>Q4 總價破盤</span>
+          </div>
+        </div>
+
+        <!-- Crisp White Canvas Container -->
+        <div class="relative w-full h-[460px] sm:h-[520px] bg-white rounded-xl p-1">
+          <canvas id="matrixCanvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Right 4 cols: Quadrant Summary + Selected Unit Inspector -->
+      <div class="xl:col-span-4 flex flex-col gap-4">
+
+        <!-- Quadrant Distribution Counts -->
+        <div class="fgr-card p-4">
+          <h3 class="text-xs sm:text-sm font-bold fgr-title mb-2.5">四象限落點分佈統計</h3>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="fgr-q-tile border-l-4 border-emerald-500 bg-emerald-50/60">
+              <div class="font-bold text-emerald-800">第一象限：標竿熱銷</div>
+              <div class="text-lg font-extrabold text-emerald-700 mt-0.5"><span id="q1Count">0</span> <span class="text-xs font-normal">戶型</span></div>
+              <div class="text-[11px] text-emerald-700/80">達成率 ≥100% 且快於基準</div>
+            </div>
+            <div class="fgr-q-tile border-l-4 border-blue-500 bg-blue-50/60">
+              <div class="font-bold text-blue-800">第二象限：價格抗性</div>
+              <div class="text-lg font-extrabold text-blue-700 mt-0.5"><span id="q2Count">0</span> <span class="text-xs font-normal">戶型</span></div>
+              <div class="text-[11px] text-blue-700/80">達成率 ≥100% 但慢於基準</div>
+            </div>
+            <div class="fgr-q-tile border-l-4 border-amber-500 bg-amber-50/60">
+              <div class="font-bold text-amber-800">第四象限：總價破盤</div>
+              <div class="text-lg font-extrabold text-amber-700 mt-0.5"><span id="q4Count">0</span> <span class="text-xs font-normal">戶型</span></div>
+              <div class="text-[11px] text-amber-700/80">達成率 &lt;100% 但快於基準</div>
+            </div>
+            <div class="fgr-q-tile border-l-4 border-rose-500 bg-rose-50/60">
+              <div class="font-bold text-rose-800">第三象限：結構硬傷</div>
+              <div class="text-lg font-extrabold text-rose-700 mt-0.5"><span id="q3Count">0</span> <span class="text-xs font-normal">戶型</span></div>
+              <div class="text-[11px] text-rose-700/80">達成率 &lt;100% 且慢於基準</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Unit Inspector Panel -->
+        <div class="fgr-card p-4 flex-1 flex flex-col">
+          <div class="flex items-center justify-between mb-2 pb-2 border-b fgr-border-soft">
+            <h3 class="text-xs sm:text-sm font-bold fgr-title">單戶競爭力檢視與 PM 對策</h3>
+            <span class="text-[11px] fgr-muted">點擊矩陣氣泡或總表列檢視</span>
+          </div>
+          <div id="unitInspector" class="text-xs space-y-2.5 flex-1">
+            <div class="h-full flex items-center justify-center text-center fgr-muted py-10">
+              點擊左側矩陣任一氣泡，或下方 PM 診斷總表任一列，即可檢視該戶詳細量化數據與業務決策建議。
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- Section 6: Stage 6 Cross-Project PM Diagnosis Table   -->
+    <!-- ===================================================== -->
+    <section class="fgr-card p-4 sm:p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold fgr-title">第六階段：跨案 PM 決策診斷總表（標準 10 欄）</h2>
+          <p class="text-xs fgr-muted">依 2026 FGR 修訂版第六階段輸出規範對齊；點擊表頭可排序，點擊資料列同步檢視單戶診斷</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap no-print">
+          <select id="selQuadFilter" class="fgr-select text-xs">
+            <option value="ALL">全部象限</option>
+            <option value="Q1">第一象限：標竿熱銷區</option>
+            <option value="Q2">第二象限：價格抗性區</option>
+            <option value="Q3">第三象限：結構硬傷區</option>
+            <option value="Q4">第四象限：總價破盤區</option>
+          </select>
+          <button type="button" id="btnExportXlsx" class="fgr-btn-primary text-xs">匯出跨案 PM 診斷表 (.xlsx)</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto border rounded-xl fgr-border-soft">
+        <table class="w-full text-xs text-left fgr-table" id="pmTable">
+          <thead>
+            <tr>
+              <th class="px-3 py-2.5 cursor-pointer" data-sort="project">建案 / 戶別 ⇅</th>
+              <th class="px-3 py-2.5 cursor-pointer" data-sort="roomGroup">實質房型 ⇅</th>
+              <th class="px-3 py-2.5 cursor-pointer text-right" data-sort="areaMid">純建物坪數 ⇅</th>
+              <th class="px-3 py-2.5 cursor-pointer text-right" data-sort="unitPrice">純單價(萬/坪) ⇅</th>
+              <th class="px-3 py-2.5 cursor-pointer text-right" data-sort="pureTotalMid">純房屋總價(萬) ⇅</th>
+              <th class="px-3 py-2.5 cursor-pointer text-center" data-sort="actualScore">分數(實得/及格) ⇅</th>
+              <th class="px-3 py-2.5 cursor-pointer text-right" data-sort="achieveRate">及格達成率 ⇅</th>
+              <th class="px-3 py-2.5 cursor-pointer text-right" data-sort="speed">去化動能 ⇅</th>
+              <th class="px-3 py-2.5 cursor-pointer text-center" data-sort="quadrant">矩陣象限 ⇅</th>
+              <th class="px-3 py-2.5">PM 實務決策與業務對策</th>
+            </tr>
+          </thead>
+          <tbody id="pmTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ======================================================= -->
+  <!-- Modal 1: Paste Excel / Google Sheets Data               -->
+  <!-- ======================================================= -->
+  <div id="pasteModal" class="fgr-modal hidden no-print">
+    <div class="fgr-modal-box max-w-2xl">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-base font-bold fgr-title">貼上 Excel / Google Sheets 表格資料</h3>
+        <button type="button" id="btnClosePaste" class="text-xl leading-none fgr-muted hover:opacity-75">&times;</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2.5">
+        <div>
+          <label for="iptPasteProject" class="block text-xs font-semibold fgr-muted mb-1">建案名稱（若資料已含「建案名稱」欄可留空）</label>
+          <input type="text" id="iptPasteProject" class="fgr-input w-full" placeholder="例如：華誼信義-閱明" />
+        </div>
+      </div>
+      <textarea id="txtPasteData" rows="8" class="fgr-input w-full font-mono text-xs" placeholder="請直接從 Excel 或 Google Sheets 複製（含表頭列）後貼於此處..."></textarea>
+      <div class="flex justify-end gap-2 mt-3">
+        <button type="button" id="btnCancelPaste" class="fgr-btn-outline">取消</button>
+        <button type="button" id="btnConfirmPaste" class="fgr-btn-primary">解析並匯入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================= -->
+  <!-- Modal 2: Manual Add Single Unit                         -->
+  <!-- ======================================================= -->
+  <div id="manualModal" class="fgr-modal hidden no-print">
+    <div class="fgr-modal-box max-w-xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold fgr-title">手動新增單筆戶型</h3>
+        <button type="button" id="btnCloseManual" class="text-xl leading-none fgr-muted hover:opacity-75">&times;</button>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block font-semibold fgr-muted mb-1">建案名稱 *</label>
+          <input type="text" id="mProject" class="fgr-input w-full" placeholder="例如：新濠信義" />
+        </div>
+        <div>
+          <label class="block font-semibold fgr-muted mb-1">戶型代號 *</label>
+          <input type="text" id="mUnit" class="fgr-input w-full" placeholder="例如：A3、A5戶" />
+        </div>
+        <div>
+          <label class="block font-semibold fgr-muted mb-1">房型 *</label>
+          <input type="text" id="mRoom" class="fgr-input w-full" placeholder="例如：2房2廳2衛" />
+        </div>
+        <div>
+          <label class="block font-semibold fgr-muted mb-1">純建物面積 (坪)</label>
+          <input type="number" step="0.01" id="mArea" class="fgr-input w-full" placeholder="26.6" />
+        </div>
+        <div>
+          <label class="block font-semibold fgr-muted mb-1">成交純單價 (萬/坪)</label>
+          <input type="number" step="0.01" id="mUnitPrice" class="fgr-input w-full" placeholder="142.31" />
+        </div>
+        <div>
+          <label class="block font-semibold fgr-muted mb-1">純房屋總價 (萬元) *</label>
+          <input type="number" step="1" id="mTotalPrice" class="fgr-input w-full" placeholder="3776" />
+        </div>
+        <div>
+          <label class="block font-semibold fgr-muted mb-1">房型分數 (實得 / 及格) *</label>
+          <input type="text" id="mScore" class="fgr-input w-full" placeholder="90.8 / 55.0" />
+        </div>
+        <div>
+          <label class="block font-semibold fgr-muted mb-1">已售 / 總戶數</label>
+          <input type="text" id="mQty" class="fgr-input w-full" placeholder="3/22" />
+        </div>
+        <div>
+          <label class="block font-semibold fgr-muted mb-1">銷售月數 (月)</label>
+          <input type="number" step="0.1" id="mMonths" class="fgr-input w-full" placeholder="5.1" />
+        </div>
+        <div>
+          <label class="block font-semibold fgr-muted mb-1">去化速度 (%/月) *</label>
+          <input type="number" step="0.01" id="mSpeed" class="fgr-input w-full" placeholder="2.67" />
+        </div>
+        <div class="col-span-2">
+          <label class="block font-semibold fgr-muted mb-1">備註（個別戶別銷售狀態）</label>
+          <input type="text" id="mNote" class="fgr-input w-full" placeholder="備註說明..." />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 mt-4">
+        <button type="button" id="btnCancelManual" class="fgr-btn-outline">取消</button>
+        <button type="button" id="btnConfirmManual" class="fgr-btn-primary">加入分析矩陣</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Logic -->
+  <script src="script.js"></script>
+</body>
+</html>

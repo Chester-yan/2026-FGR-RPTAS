@@ -1,0 +1,422 @@
+/* =========================================================
+   2026 FGR-RPTAS 區域房型分析系統 — 森林綠系主題 (style.css)
+   Palette:
+     #EDF1D6  rgb(237, 241, 214)  淺米綠（頁面底色 / 表頭 / 強調淺底）
+     #9DC08B  rgb(157, 192, 139)  鼠尾草綠（邊框 / 滑過高光 / 次要視覺）
+     #609966  rgb(96, 153, 102)   森林主綠（互動重點 / 焦點外框）
+     #40513B  rgb(64, 81, 59)     深松木綠（主標題 / Header / 選中態）
+   ========================================================= */
+
+:root {
+  --fgr-cream: #EDF1D6;       /* rgb(237, 241, 214) */
+  --fgr-cream-soft: #F7F9EE;  /* 極淺米白（表單底色 / 條紋列） */
+  --fgr-sage: #9DC08B;        /* rgb(157, 192, 139) */
+  --fgr-forest: #609966;      /* rgb(96, 153, 102) */
+  --fgr-forest-dark: #4D7C52; /* WCAG AA 4.86:1 白字按鈕綠 */
+  --fgr-pine: #40513B;        /* rgb(64, 81, 59) */
+  --fgr-muted: #5A6D53;       /* WCAG AA 5.60:1 白底次要文字 */
+  --fgr-border: rgba(157, 192, 139, 0.55);
+  --fgr-border-soft: rgba(157, 192, 139, 0.32);
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--fgr-cream);
+  background-image: none;
+  color: var(--fgr-pine);
+  font-family: "Noto Sans TC", "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* Header Banner */
+.fgr-header {
+  background: linear-gradient(120deg, var(--fgr-pine) 0%, #4E6B4B 55%, var(--fgr-forest) 100%);
+  border: 1px solid var(--fgr-pine);
+}
+
+.fgr-header-sub {
+  color: var(--fgr-cream);
+  opacity: 0.92;
+}
+
+.fgr-badge-header {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background-color: rgba(237, 241, 214, 0.18);
+  color: var(--fgr-cream);
+  border: 1px solid rgba(157, 192, 139, 0.65);
+}
+
+/* Cards & Typography Helpers */
+.fgr-card {
+  background-color: #FFFFFF;
+  border: 1px solid var(--fgr-border);
+  border-radius: 1rem;
+  box-shadow: 0 2px 10px rgba(64, 81, 59, 0.06);
+}
+
+.fgr-title {
+  color: var(--fgr-pine);
+}
+
+.fgr-muted {
+  color: var(--fgr-muted);
+}
+
+.fgr-link {
+  color: var(--fgr-forest-dark);
+  transition: opacity 0.15s ease;
+}
+
+.fgr-link:hover {
+  opacity: 0.75;
+  text-decoration: underline;
+}
+
+.fgr-border-soft {
+  border-color: var(--fgr-border-soft);
+}
+
+.fgr-border-sage {
+  border-color: var(--fgr-sage);
+}
+
+.fgr-icon-forest {
+  color: var(--fgr-forest);
+}
+
+.fgr-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background-color: var(--fgr-cream);
+  border: 1px solid var(--fgr-sage);
+  color: var(--fgr-pine);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.fgr-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.fgr-bubble-sample {
+  background-color: rgba(96, 153, 102, 0.25);
+  border: 1.5px solid var(--fgr-forest);
+}
+
+/* Buttons */
+.fgr-btn-primary,
+.fgr-btn-secondary,
+.fgr-btn-outline,
+.fgr-btn-danger,
+.fgr-btn-accent,
+.fgr-btn-ghost,
+.fgr-btn-print {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.fgr-btn-primary {
+  background-color: var(--fgr-pine);
+  color: #FFFFFF;
+  border: 1px solid var(--fgr-pine);
+}
+.fgr-btn-primary:hover {
+  background-color: var(--fgr-forest-dark);
+  border-color: var(--fgr-forest-dark);
+}
+
+.fgr-btn-secondary {
+  background-color: var(--fgr-cream);
+  color: var(--fgr-pine);
+  border: 1px solid var(--fgr-sage);
+}
+.fgr-btn-secondary:hover {
+  background-color: var(--fgr-sage);
+  color: var(--fgr-pine);
+}
+
+.fgr-btn-outline {
+  background-color: #FFFFFF;
+  color: var(--fgr-pine);
+  border: 1px solid var(--fgr-sage);
+}
+.fgr-btn-outline:hover {
+  background-color: var(--fgr-cream-soft);
+  border-color: var(--fgr-forest);
+}
+
+.fgr-btn-danger {
+  background-color: #FEF2F2;
+  color: #B91C1C;
+  border: 1px solid #FECACA;
+}
+.fgr-btn-danger:hover {
+  background-color: #FEE2E2;
+}
+
+.fgr-btn-accent {
+  background-color: var(--fgr-cream);
+  color: var(--fgr-pine);
+  border: 1px solid var(--fgr-sage);
+}
+.fgr-btn-accent:hover {
+  background-color: var(--fgr-sage);
+  color: var(--fgr-pine);
+}
+
+.fgr-btn-ghost {
+  background-color: rgba(237, 241, 214, 0.16);
+  color: #FFFFFF;
+  border: 1px solid rgba(237, 241, 214, 0.45);
+}
+.fgr-btn-ghost:hover {
+  background-color: rgba(157, 192, 139, 0.35);
+}
+
+.fgr-btn-print {
+  background-color: var(--fgr-forest-dark);
+  color: #FFFFFF;
+  border: 1px solid rgba(237, 241, 214, 0.55);
+}
+.fgr-btn-print:hover {
+  background-color: var(--fgr-pine);
+}
+
+/* Dropzone */
+.fgr-dropzone {
+  background-color: var(--fgr-cream-soft);
+  border: 2px dashed var(--fgr-sage);
+}
+.fgr-dropzone:hover,
+.fgr-dropzone.is-dragover {
+  background-color: var(--fgr-cream);
+  border-color: var(--fgr-forest);
+}
+
+/* Form Controls */
+.fgr-select,
+.fgr-input {
+  padding: 5px 8px;
+  border-radius: 0.5rem;
+  border: 1px solid var(--fgr-sage);
+  background-color: #FFFFFF;
+  color: var(--fgr-pine);
+  font-size: 0.78rem;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fgr-select:focus,
+.fgr-input:focus {
+  border-color: var(--fgr-forest);
+  box-shadow: 0 0 0 2px rgba(96, 153, 102, 0.25);
+}
+
+input[type="checkbox"] {
+  accent-color: var(--fgr-forest);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+/* Segmentation & Filter Chips */
+.fgr-seg-btn {
+  padding: 6px 8px;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid var(--fgr-sage);
+  background-color: #FFFFFF;
+  color: var(--fgr-pine);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.fgr-seg-btn:hover {
+  background-color: var(--fgr-cream-soft);
+}
+.fgr-seg-btn.active {
+  background-color: var(--fgr-pine);
+  border-color: var(--fgr-pine);
+  color: #FFFFFF;
+}
+
+.fgr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid var(--fgr-sage);
+  background-color: #FFFFFF;
+  color: var(--fgr-pine);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.fgr-chip.active {
+  background-color: var(--fgr-pine);
+  border-color: var(--fgr-pine);
+  color: #FFFFFF;
+}
+.fgr-chip.active-forest {
+  background-color: var(--fgr-forest-dark);
+  border-color: var(--fgr-forest-dark);
+  color: #FFFFFF;
+}
+
+.fgr-zoom-btn {
+  padding: 5px 10px;
+  font-weight: 700;
+  background-color: #FFFFFF;
+  color: var(--fgr-pine);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.fgr-zoom-btn.active {
+  background-color: var(--fgr-pine);
+  color: #FFFFFF;
+}
+
+/* Project Tag Pill */
+.fgr-project-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 10px;
+  border-radius: 999px;
+  background-color: var(--fgr-cream-soft);
+  border: 1px solid var(--fgr-sage);
+  font-size: 0.75rem;
+}
+.fgr-project-pill input {
+  background: transparent;
+  border: none;
+  color: var(--fgr-pine);
+  font-weight: 700;
+  width: 110px;
+  outline: none;
+}
+.fgr-project-pill input:focus {
+  border-bottom: 1px solid var(--fgr-forest);
+}
+
+/* KPI Cards */
+.fgr-kpi-card {
+  background-color: #FFFFFF;
+  border: 1px solid var(--fgr-border);
+  border-top: 3px solid var(--fgr-forest);
+  border-radius: 0.9rem;
+  padding: 12px 14px;
+  box-shadow: 0 2px 8px rgba(64, 81, 59, 0.05);
+}
+.fgr-kpi-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--fgr-muted);
+}
+.fgr-kpi-value {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--fgr-pine);
+  margin-top: 2px;
+  line-height: 1.2;
+}
+.fgr-kpi-sub {
+  font-size: 0.7rem;
+  color: var(--fgr-muted);
+  margin-top: 3px;
+}
+
+/* Quadrant Mini Tiles */
+.fgr-q-tile {
+  padding: 8px 10px;
+  border-radius: 0.6rem;
+}
+
+/* Tables */
+.fgr-table thead th {
+  background-color: var(--fgr-cream);
+  color: var(--fgr-pine);
+  font-weight: 700;
+  border-bottom: 2px solid var(--fgr-sage);
+  white-space: nowrap;
+}
+.fgr-table tbody tr {
+  border-bottom: 1px solid var(--fgr-border-soft);
+  transition: background-color 0.12s ease;
+}
+.fgr-table tbody tr:nth-child(even) {
+  background-color: var(--fgr-cream-soft);
+}
+.fgr-table tbody tr:hover {
+  background-color: rgba(157, 192, 139, 0.22);
+}
+.fgr-table tbody tr.is-selected {
+  background-color: rgba(96, 153, 102, 0.18) !important;
+  outline: 1.5px solid var(--fgr-forest);
+}
+
+/* Modals */
+.fgr-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background-color: rgba(64, 81, 59, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.fgr-modal.hidden {
+  display: none;
+}
+.fgr-modal-box {
+  background-color: #FFFFFF;
+  border: 1px solid var(--fgr-sage);
+  border-radius: 1rem;
+  width: 100%;
+  padding: 20px;
+  box-shadow: 0 20px 35px rgba(64, 81, 59, 0.25);
+}
+
+/* Print Layout (A4 Landscape, crisp white) */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 8mm;
+  }
+  html, body {
+    background-color: #FFFFFF !important;
+    color: #0F172A !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .fgr-card, .fgr-kpi-card {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+}
