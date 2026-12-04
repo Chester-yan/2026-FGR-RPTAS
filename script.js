@@ -1916,9 +1916,7 @@ function initApp() {
     const txt = document.getElementById("txtPasteData").value.trim();
     const defProj = document.getElementById("iptPasteProject").value.trim() || "貼上建案";
     if (!txt) { alert("請先貼上表格內容。"); return; }
-    const rows2d = txt.split(/
-?
-/).map(line => line.split("	"));
+    const rows2d = txt.split(/?/).map(line => line.split("	"));
     const added = ingestTableMatrix(rows2d, defProj);
     if (added > 0) {
       document.getElementById("txtPasteData").value = "";
