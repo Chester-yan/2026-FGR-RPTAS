@@ -30,7 +30,6 @@
           </p>
         </div>
         <div class="flex items-center gap-2 flex-wrap no-print">
-          <button type="button" id="btnLoadDemo" class="fgr-btn-accent">載入信義五案 27 戶完稿資料</button>
           <button type="button" id="btnTplXlsx" class="fgr-btn-ghost">下載 15 欄範本 (.xlsx)</button>
           <button type="button" id="btnTplCsv" class="fgr-btn-ghost">下載範本 (.csv)</button>
           <button type="button" id="btnPrintPdf" class="fgr-btn-print">列印 / 輸出 A4 PDF</button>
@@ -65,7 +64,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
           </svg>
           <div class="text-sm font-bold fgr-title">點擊選取或拖曳多個《各房型分析表》至此處</div>
-          <div class="text-xs fgr-muted">自動淨化檔名擷取建案名稱（如 20261202_華誼信義-閱翠_完稿版.xlsx → 華誼信義-閱翠），亦支援含「建案名稱」欄之五案彙整總表</div>
+          <div class="text-xs fgr-muted">自動淨化檔名擷取建案名稱（如 20261202_建案名稱_各房型分析表.xlsx），亦支援含「建案名稱」欄之跨案彙整總表</div>
         </div>
       </div>
 
@@ -418,7 +417,7 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2.5">
         <div>
           <label for="iptPasteProject" class="block text-xs font-semibold fgr-muted mb-1">建案名稱（若資料已含「建案名稱」欄可留空）</label>
-          <input type="text" id="iptPasteProject" class="fgr-input w-full" placeholder="例如：華誼信義-閱明" />
+          <input type="text" id="iptPasteProject" class="fgr-input w-full" placeholder="例如：新濠信義" />
         </div>
       </div>
       <textarea id="txtPasteData" rows="8" class="fgr-input w-full font-mono text-xs" placeholder="請直接從 Excel 或 Google Sheets 複製（含表頭列）後貼於此處..."></textarea>
@@ -441,11 +440,11 @@
       <div class="grid grid-cols-2 gap-3 text-xs">
         <div>
           <label class="block font-semibold fgr-muted mb-1">建案名稱 *</label>
-          <input type="text" id="mProject" class="fgr-input w-full" placeholder="例如：新濠信義" />
+          <input type="text" id="mProject" class="fgr-input w-full" placeholder="例如：範例建案" />
         </div>
         <div>
           <label class="block font-semibold fgr-muted mb-1">戶型代號 *</label>
-          <input type="text" id="mUnit" class="fgr-input w-full" placeholder="例如：A3、A5戶" />
+          <input type="text" id="mUnit" class="fgr-input w-full" placeholder="例如：標準兩房 (A戶)" />
         </div>
         <div>
           <label class="block font-semibold fgr-muted mb-1">房型 *</label>

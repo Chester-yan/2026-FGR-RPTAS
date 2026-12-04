@@ -1,502 +1,10 @@
 /* =========================================================
    2026 FGR-RPTAS 區域房型分析系統 — 核心運算與視覺化引擎 (script.js)
-   三檔分離架構版：對齊 2026 FGR 修訂版第一至第六階段規範
+   純淨通用版：依據使用者匯入資料動態運算（無內嵌特定區域資料）
    ========================================================= */
 
 // ---------------------------------------------------------
-// 1. 內建信義五案 27 戶實證完稿資料（100% 對齊實體檢核報表）
-// ---------------------------------------------------------
-const VERIFIED_XINYI_27 = [
-  {
-    "project": "新濠信義",
-    "unit": "A2、A6戶",
-    "floor": "2～12F",
-    "area": "9.75 ～ 10.36 坪",
-    "room": "1房1廳1衛",
-    "unitPrice": 154.46,
-    "totalPrice": "1,410 ～ 1,718 萬",
-    "scoreStr": "23.8 / 37.8",
-    "qtyStr": "14/22",
-    "rate": 63.64,
-    "monthlyUnits": 2.75,
-    "months": 5.1,
-    "speed": 12.48,
-    "share": 32.35,
-    "ratioStr": "22/68戶",
-    "note": "A2(9.75坪)、A6(10.36坪)各11戶，全案最低總價門檻（分數採A2）。已售14戶（A2售8、A6售6，皆無車位），餘8戶待售。"
-  },
-  {
-    "project": "新濠信義",
-    "unit": "A1、A7戶",
-    "floor": "2～12F",
-    "area": "19.65 ～ 20.19 坪",
-    "room": "1+1房1廳1衛",
-    "unitPrice": 151.11,
-    "totalPrice": "2,872 ～ 3,212 萬",
-    "scoreStr": "80.3 / 52.1",
-    "qtyStr": "3/22",
-    "rate": 13.64,
-    "monthlyUnits": 0.59,
-    "months": 5.1,
-    "speed": 2.67,
-    "share": 32.35,
-    "ratioStr": "22/68戶",
-    "note": "A1(19.65坪)、A7(20.19坪)各11戶（分數採A1；實登原列2房1衛）。已售3戶（A7售2、A1售1，皆無車位），餘19戶待售。"
-  },
-  {
-    "project": "新濠信義",
-    "unit": "A3、A5戶",
-    "floor": "2～12F",
-    "area": "26.58 ～ 26.68 坪",
-    "room": "2房2廳2衛",
-    "unitPrice": 142.31,
-    "totalPrice": "3,716 ～ 3,836 萬",
-    "scoreStr": "90.8 / 55.0",
-    "qtyStr": "3/22",
-    "rate": 13.64,
-    "monthlyUnits": 0.59,
-    "months": 5.1,
-    "speed": 2.67,
-    "share": 32.35,
-    "ratioStr": "22/68戶",
-    "note": "A5(26.58坪)、A3(26.68坪)各11戶，全案最高評分（分數採A3）。已售3戶皆為A5（已剝離B3車位7.37坪），A3未揭露，餘19戶待售。"
-  },
-  {
-    "project": "樂揚映白",
-    "unit": "雙衛兩房 (B戶)",
-    "floor": "3～11F",
-    "area": "31.22坪",
-    "room": "2房2廳2衛",
-    "unitPrice": 106.23,
-    "totalPrice": "3,150 ～ 3,620 萬",
-    "scoreStr": "65.8 / 46.3",
-    "qtyStr": "6/9",
-    "rate": 66.67,
-    "monthlyUnits": 0.71,
-    "months": 8.5,
-    "speed": 7.86,
-    "share": 21.43,
-    "ratioStr": "9/42戶",
-    "note": "已售 6 戶（3F: 112/06、4F: 112/06、5F: 112/06、6F: 112/06、9F: 112/06、11F: 112/05）；其餘 3 戶（7～8F、10F）為地主分回或保留。"
-  },
-  {
-    "project": "樂揚映白",
-    "unit": "標準兩房 (C戶)",
-    "floor": "2～11F",
-    "area": "27.25坪",
-    "room": "2房2廳1衛",
-    "unitPrice": 109.45,
-    "totalPrice": "2,710 ～ 3,200 萬",
-    "scoreStr": "70.8 / 50.2",
-    "qtyStr": "7/10",
-    "rate": 70.0,
-    "monthlyUnits": 0.83,
-    "months": 8.5,
-    "speed": 8.26,
-    "share": 23.81,
-    "ratioStr": "10/42戶",
-    "note": "已售 7 戶（2F: 112/04、3F: 112/04、4F: 112/03、8F: 112/03、9F: 112/04、10F: 112/04、11F: 112/05）；其餘 3 戶（5～7F）為地主分回或保留。"
-  },
-  {
-    "project": "緻信義",
-    "unit": "標準套房 (A戶)",
-    "floor": "4F-A、12-14F-A、15F-A",
-    "area": "11.28 ～ 11.42 坪",
-    "room": "1房0廳1衛",
-    "unitPrice": 170.07,
-    "totalPrice": "1,899 ~ 1,960 萬",
-    "scoreStr": "63.7 / 46.1",
-    "qtyStr": "5/5",
-    "rate": 100.0,
-    "monthlyUnits": 0.14,
-    "months": 35.0,
-    "speed": 2.86,
-    "share": 8.93,
-    "ratioStr": "5/56戶",
-    "note": "全數完銷（4F-A: 113/08、12F-A: 113/07、13F-A: 113/06、14F-A: 113/07、15F-A: 113/09）。"
-  },
-  {
-    "project": "緻信義",
-    "unit": "東南角二房 (F戶)",
-    "floor": "2F-F、4F-F、12-14F-F、15F-D",
-    "area": "17.87 ～ 18.50 坪",
-    "room": "1+1房1廳1衛",
-    "unitPrice": 165.51,
-    "totalPrice": "2,909 ~ 3,020 萬",
-    "scoreStr": "43.0 / 48.1",
-    "qtyStr": "5/6",
-    "rate": 83.33,
-    "monthlyUnits": 0.14,
-    "months": 35.0,
-    "speed": 2.38,
-    "share": 10.71,
-    "ratioStr": "6/56戶",
-    "note": "已售 5 戶（4F-F: 114/04、12F-F: 113/09、13F-F: 113/09、14F-F: 114/03、15F-D: 113/06）；僅 2F-F 在售。"
-  },
-  {
-    "project": "緻信義",
-    "unit": "單面採光一房 (E戶)",
-    "floor": "4F-E、12-14F-E",
-    "area": "14.41 坪",
-    "room": "1房1廳1衛",
-    "unitPrice": 165.81,
-    "totalPrice": "2,368 ~ 2,400 萬",
-    "scoreStr": "60.0 / 49.3",
-    "qtyStr": "3/4",
-    "rate": 75.0,
-    "monthlyUnits": 0.09,
-    "months": 35.0,
-    "speed": 2.14,
-    "share": 7.14,
-    "ratioStr": "4/56戶",
-    "note": "已售 3 戶（4F-E: 113/07、12F-E: 113/06、14F-E: 113/06）；13F-E 於 113/10/16 辦理全部解約。"
-  },
-  {
-    "project": "緻信義",
-    "unit": "邊間一房 (B戶)",
-    "floor": "4F-B、7F-B、11-14F-B",
-    "area": "15.95 坪",
-    "room": "1房1廳1衛",
-    "unitPrice": 165.12,
-    "totalPrice": "2,630 ~ 2,640 萬",
-    "scoreStr": "56.8 / 46.1",
-    "qtyStr": "3/6",
-    "rate": 50.0,
-    "monthlyUnits": 0.09,
-    "months": 35.0,
-    "speed": 1.43,
-    "share": 10.71,
-    "ratioStr": "6/56戶",
-    "note": "已售 3 戶（11F-B: 113/10、12F-B: 113/12、14F-B: 114/02）；4F-B、7F-B、13F-B 在售。"
-  },
-  {
-    "project": "緻信義",
-    "unit": "標準三房 (C戶)",
-    "floor": "4F-C、7F-C、11-14F-C",
-    "area": "30.11 坪",
-    "room": "3房2廳2衛",
-    "unitPrice": 162.82,
-    "totalPrice": "4,818 ~ 4,988 萬",
-    "scoreStr": "58.5 / 52.1",
-    "qtyStr": "2/6",
-    "rate": 33.33,
-    "monthlyUnits": 0.06,
-    "months": 35.0,
-    "speed": 0.95,
-    "share": 10.71,
-    "ratioStr": "6/56戶",
-    "note": "已售 2 戶（13F-C: 114/02 關係戶、14F-C: 113/11）；4F-C、7F-C、11F-C、12F-C 在售。"
-  },
-  {
-    "project": "緻信義",
-    "unit": "加長玄關套房 (A戶)",
-    "floor": "3F-A、5F-A、7F-A、8-10F-A、11F-A",
-    "area": "14.08 坪",
-    "room": "1房0廳1衛",
-    "unitPrice": 168.38,
-    "totalPrice": "2,368 ~ 2,373 萬",
-    "scoreStr": "68.8 / 49.3",
-    "qtyStr": "2/7",
-    "rate": 28.57,
-    "monthlyUnits": 0.06,
-    "months": 35.0,
-    "speed": 0.82,
-    "share": 12.5,
-    "ratioStr": "7/56戶",
-    "note": "已售 2 戶（7F-A: 113/06、11F-A: 113/06）；3F-A、5F-A、8-10F-A 在售。"
-  },
-  {
-    "project": "緻信義",
-    "unit": "南向二房 (D戶)",
-    "floor": "4F-D、12-14F-D",
-    "area": "18.21 坪",
-    "room": "2房1廳1衛",
-    "unitPrice": 163.67,
-    "totalPrice": "2,980 萬",
-    "scoreStr": "66.8 / 49.3",
-    "qtyStr": "1/4",
-    "rate": 25.0,
-    "monthlyUnits": 0.03,
-    "months": 35.0,
-    "speed": 0.71,
-    "share": 7.14,
-    "ratioStr": "4/56戶",
-    "note": "已售 1 戶（14F-D: 114/05）；4F-D、12-13F-D 在售。"
-  },
-  {
-    "project": "華誼信義-閱明",
-    "unit": "2+1房 (標準A1戶)",
-    "floor": "3～5F、15F",
-    "area": "33.53 坪",
-    "room": "2房2廳2衛",
-    "unitPrice": 156.45,
-    "totalPrice": "5,100 ～ 5,633 萬",
-    "scoreStr": "83.1 / 55.0",
-    "qtyStr": "4/4",
-    "rate": 100.0,
-    "monthlyUnits": 0.11,
-    "months": 35.7,
-    "speed": 2.8,
-    "share": 3.25,
-    "ratioStr": "4/123戶",
-    "note": "標準A1戶。15F客廳多一根結構柱；原15F解約後已於115/04/08重售，4戶全數完銷。"
-  },
-  {
-    "project": "華誼信義-閱明",
-    "unit": "景觀2+1房 (A1戶)",
-    "floor": "18～24F",
-    "area": "34.52 ～ 34.53 坪",
-    "room": "2+1房2廳2衛",
-    "unitPrice": 171.44,
-    "totalPrice": "5,782 ～ 6,076 萬",
-    "scoreStr": "71.0 / 56.6",
-    "qtyStr": "6/7",
-    "rate": 85.71,
-    "monthlyUnits": 0.17,
-    "months": 35.7,
-    "speed": 2.4,
-    "share": 5.69,
-    "ratioStr": "7/123戶",
-    "note": "高樓層標準A1戶。已售6戶（19～24F），餘18F待售。"
-  },
-  {
-    "project": "華誼信義-閱明",
-    "unit": "景觀兩房 (A2戶)",
-    "floor": "18～24F",
-    "area": "28.86 坪",
-    "room": "1+1房2廳2衛",
-    "unitPrice": 181.0,
-    "totalPrice": "5,089 ～ 5,340 萬",
-    "scoreStr": "86.6 / 56.9",
-    "qtyStr": "6/7",
-    "rate": 85.71,
-    "monthlyUnits": 0.17,
-    "months": 35.7,
-    "speed": 2.4,
-    "share": 5.69,
-    "ratioStr": "7/123戶",
-    "note": "高樓層A2戶，面積放大至28.86坪。已售6戶（19～24F），餘18F待售。"
-  },
-  {
-    "project": "華誼信義-閱明",
-    "unit": "2+1房 (A5戶)",
-    "floor": "3～15F",
-    "area": "32.88 坪",
-    "room": "3房2廳2衛",
-    "unitPrice": 155.89,
-    "totalPrice": "4,968 ～ 5,249 萬",
-    "scoreStr": "73.3 / 52.1",
-    "qtyStr": "11/13",
-    "rate": 84.62,
-    "monthlyUnits": 0.31,
-    "months": 35.7,
-    "speed": 2.37,
-    "share": 10.57,
-    "ratioStr": "13/123戶",
-    "note": "中低樓層主力戶型。已售11戶（3～6F、9～15F），餘7F、8F待售。"
-  },
-  {
-    "project": "華誼信義-閱明",
-    "unit": "兩房 (標準A3戶)",
-    "floor": "3～6F、15F",
-    "area": "25.64 坪",
-    "room": "1+1房2廳1衛",
-    "unitPrice": 157.11,
-    "totalPrice": "4,003 ～ 4,067 萬",
-    "scoreStr": "78.7 / 52.1",
-    "qtyStr": "4/5",
-    "rate": 80.0,
-    "monthlyUnits": 0.11,
-    "months": 35.7,
-    "speed": 2.24,
-    "share": 4.07,
-    "ratioStr": "5/123戶",
-    "note": "標準A3戶。15F客廳多一根結構柱；6F於113/08/01解約後已於113/08/10重售，餘15F待售。"
-  },
-  {
-    "project": "華誼信義-閱明",
-    "unit": "一房 (A9戶)",
-    "floor": "3～6F、15F",
-    "area": "19.90 坪",
-    "room": "1+1房2廳1衛",
-    "unitPrice": 155.78,
-    "totalPrice": "3,057 ～ 3,176 萬",
-    "scoreStr": "50.1 / 52.1",
-    "qtyStr": "3/5",
-    "rate": 60.0,
-    "monthlyUnits": 0.08,
-    "months": 35.7,
-    "speed": 1.68,
-    "share": 4.07,
-    "ratioStr": "5/123戶",
-    "note": "僅存在於此五層，7～14F已與A3戶合併。已售3戶（4～6F），15F於115/03/23解約、3F於115/06/03解約。"
-  },
-  {
-    "project": "華誼信義-閱明",
-    "unit": "一房 (A2戶)",
-    "floor": "3～15F",
-    "area": "16.58 坪",
-    "room": "1房1廳1衛",
-    "unitPrice": 159.06,
-    "totalPrice": "2,583 ～ 2,690 萬",
-    "scoreStr": "75.5 / 46.1",
-    "qtyStr": "7/13",
-    "rate": 53.85,
-    "monthlyUnits": 0.2,
-    "months": 35.7,
-    "speed": 1.51,
-    "share": 10.57,
-    "ratioStr": "13/123戶",
-    "note": "全案總價最低戶型門檻。已售7戶（3～6F、8F、10～11F），15F於115/03/23解約。"
-  },
-  {
-    "project": "華誼信義-閱明",
-    "unit": "一房 (A6戶)",
-    "floor": "3～15F",
-    "area": "17.94 坪",
-    "room": "1+1房1廳1衛",
-    "unitPrice": 161.91,
-    "totalPrice": "2,849 ～ 2,942 萬",
-    "scoreStr": "70.8 / 48.9",
-    "qtyStr": "7/13",
-    "rate": 53.85,
-    "monthlyUnits": 0.2,
-    "months": 35.7,
-    "speed": 1.51,
-    "share": 10.57,
-    "ratioStr": "13/123戶",
-    "note": "標準A6一房戶。已售7戶（4～6F、12～15F）；4F解約後已於114/09/26重售，11F於113/11/25解約。"
-  },
-  {
-    "project": "華誼信義-閱翠",
-    "unit": "長型一房 (F戶)",
-    "floor": "3～12F、15F",
-    "area": "16.97 ～ 16.98 坪",
-    "room": "1房1廳1衛",
-    "unitPrice": 170.33,
-    "totalPrice": "2,804 ～ 2,960 萬",
-    "scoreStr": "78.5 / 49.3",
-    "qtyStr": "10/11",
-    "rate": 90.91,
-    "monthlyUnits": 0.41,
-    "months": 24.2,
-    "speed": 3.76,
-    "share": 8.59,
-    "ratioStr": "11/127戶",
-    "note": "標準F戶存在於3～12F及15F，共11戶。13～14F之F戶已被G戶合併。已售10戶，總價壓在3,000萬內，無車位。"
-  },
-  {
-    "project": "華誼信義-閱翠",
-    "unit": "精品一房 (B戶)",
-    "floor": "4～10F、15F",
-    "area": "15.43 坪",
-    "room": "1房1廳1衛",
-    "unitPrice": 170.25,
-    "totalPrice": "2,603 ～ 2,651 萬",
-    "scoreStr": "82.6 / 46.1",
-    "qtyStr": "4/8",
-    "rate": 50.0,
-    "monthlyUnits": 0.17,
-    "months": 24.2,
-    "speed": 2.07,
-    "share": 6.25,
-    "ratioStr": "8/127戶",
-    "note": "標準B戶存在於4～10F及15F，共8戶。3F及11～14F之B戶已被A戶合併。已售4戶，為全案總價最低門檻，無車位。"
-  },
-  {
-    "project": "華誼信義-閱翠",
-    "unit": "景觀兩房 (C、D戶，含23-24F C戶)",
-    "floor": "17～24F",
-    "area": "37.93 ～ 38.10 坪",
-    "room": "2房2廳2衛",
-    "unitPrice": 175.66,
-    "totalPrice": "6,470 ～ 6,839 萬",
-    "scoreStr": "75.2 / 56.6",
-    "qtyStr": "5/14",
-    "rate": 35.71,
-    "monthlyUnits": 0.21,
-    "months": 24.2,
-    "speed": 1.48,
-    "share": 10.94,
-    "ratioStr": "14/127戶",
-    "note": "17～22F之C、D戶(12戶)及23～24F之C戶(2戶)，共14戶。格局與獨立玄關相同。已售5戶(含C-23F)。"
-  },
-  {
-    "project": "華誼信義-閱翠",
-    "unit": "邊間兩房 (A、B戶，含23-24F A戶)",
-    "floor": "17～24F",
-    "area": "36.56 ～ 36.66 坪",
-    "room": "2房2廳2衛",
-    "unitPrice": 178.38,
-    "totalPrice": "6,463 ～ 6,618 萬",
-    "scoreStr": "85.2 / 56.6",
-    "qtyStr": "4/14",
-    "rate": 28.57,
-    "monthlyUnits": 0.17,
-    "months": 24.2,
-    "speed": 1.18,
-    "share": 10.94,
-    "ratioStr": "14/127戶",
-    "note": "17～22F之A、B戶(12戶)及23～24F之A戶(2戶)，共14戶。格局與玄關相同。已售4戶(含A-23F)。"
-  },
-  {
-    "project": "華誼信義-閱翠",
-    "unit": "景觀兩房 (C、E戶)",
-    "floor": "4～15F",
-    "area": "38.73 坪",
-    "room": "2房2廳2衛",
-    "unitPrice": 164.78,
-    "totalPrice": "6,324 ～ 6,421 萬",
-    "scoreStr": "92.4 / 56.6",
-    "qtyStr": "4/24",
-    "rate": 16.67,
-    "monthlyUnits": 0.17,
-    "months": 24.2,
-    "speed": 0.69,
-    "share": 18.75,
-    "ratioStr": "24/127戶",
-    "note": "C、E戶格局對稱相同，各12戶共24戶。配置雙衛(主衛四件式)。已售4戶(皆C戶，扣車位純總價約6,324～6,421萬)。"
-  },
-  {
-    "project": "華誼信義-閱翠",
-    "unit": "邊間兩房 (A戶)",
-    "floor": "4～10F、15F",
-    "area": "38.51 坪",
-    "room": "2房2廳2衛",
-    "unitPrice": 162.4,
-    "totalPrice": "6,254 萬",
-    "scoreStr": "102.6 / 56.6",
-    "qtyStr": "1/8",
-    "rate": 12.5,
-    "monthlyUnits": 0.04,
-    "months": 24.2,
-    "speed": 0.52,
-    "share": 6.25,
-    "ratioStr": "8/127戶",
-    "note": "標準A戶僅存在於4～10F及15F，共8戶。3F、11～14F已與B戶合併。已售1戶(A-5F，扣車純總價6,254萬)。"
-  },
-  {
-    "project": "華誼信義-閱翠",
-    "unit": "邊間兩房 (G戶)",
-    "floor": "3～12F、15F",
-    "area": "39.89 坪",
-    "room": "2房2廳2衛",
-    "unitPrice": 165.89,
-    "totalPrice": "6,618 萬",
-    "scoreStr": "102.6 / 56.6",
-    "qtyStr": "1/11",
-    "rate": 9.09,
-    "monthlyUnits": 0.04,
-    "months": 24.2,
-    "speed": 0.38,
-    "share": 8.59,
-    "ratioStr": "11/127戶",
-    "note": "標準G戶僅存在於3～12F及15F(15F多斜撐)，共11戶。13～14F已與F戶合併。已售1戶(G-7F，115/09/06成交，面積39.89坪無車位)；G-10F曾售出但已於113/11解約(不計入)。"
-  }
-];
-
-// ---------------------------------------------------------
-// 2. 系統常數、配色與全域狀態
+// 1. 系統常數、配色與全域狀態
 // ---------------------------------------------------------
 const PROJECT_COLORS = [
   "#2E6F40", "#2563EB", "#D97706", "#7C3AED",
@@ -565,7 +73,7 @@ const state = {
 };
 
 // ---------------------------------------------------------
-// 3. 數值、檔名與結構化欄位清洗工具
+// 2. 數值、檔名與結構化欄位清洗工具
 // ---------------------------------------------------------
 function cleanProjectNameFromFilename(filename) {
   let s = String(filename || "未命名建案").replace(/\.[^.]+$/, "");
@@ -630,7 +138,6 @@ function parseQtyCell(raw) {
 function parsePercentMetric(raw, isSpeed) {
   if (raw === null || raw === undefined) return null;
   if (typeof raw === "number" && Number.isFinite(raw)) {
-    // Excel stores 12.48% as 0.1248; normalize small decimals <= 1.0 (or <= 1.5 for rate)
     if (raw === 0) return 0;
     if (isSpeed) {
       return raw <= 1.0 ? raw * 100 : raw;
@@ -662,28 +169,29 @@ function normalizeRoomGroup(roomStr) {
 
 function shortenProjectName(name) {
   let s = String(name || "").trim();
-  if (s.includes("華誼信義-")) return s.replace("華誼信義-", "");
-  if (s.includes("華誼信義")) return s.replace("華誼信義", "").replace(/^[-\s]+/, "") || "華誼";
-  if (s.length > 4) return s.slice(0, 4);
+  if (s.includes("-")) {
+    const suffix = s.split("-").pop().trim();
+    if (suffix.length >= 2 && suffix.length <= 6) return suffix;
+  }
+  if (s.length > 5) return s.slice(0, 5);
   return s;
 }
 
 function extractShortUnitCode(unitStr, floorStr) {
   const u = String(unitStr || "").trim();
   const f = String(floorStr || "").trim();
-  // Prefer parenthetical code e.g. 雙衛兩房 (B戶) -> B, 景觀兩房 (C、E戶) -> C/E
   const paren = u.match(/[（(]([^）)]+)[）)]/);
   let code = paren ? paren[1] : u;
   code = code.replace(/含\d+[-～~]\d+F[^）)]*/g, "");
   code = code.replace(/標準|戶/g, "").replace(/[、，,]/g, "/").replace(/\s+/g, "").trim();
+  code = code.replace(/^\/+|\/+$/g, "");
   if (code.length > 8) code = code.slice(0, 8);
-  // Append brief floor hint only when needed during disambiguation
   const floorHint = (f.match(/\d+F/) || [""])[0];
   return { code: code || u.slice(0, 6), floorHint };
 }
 
 // ---------------------------------------------------------
-// 4. 嚴格表頭優先序對應（先鎖定備註欄避免欄位覆蓋）
+// 3. 嚴格表頭優先序對應（先鎖定備註欄避免欄位覆蓋）
 // ---------------------------------------------------------
 function mapHeadersStrict(headers) {
   const norm = headers.map(h => String(h || "").replace(/[\r\n\s]+/g, ""));
@@ -699,7 +207,7 @@ function mapHeadersStrict(headers) {
     return -1;
   };
 
-  // Step 1: Lock 備註 column FIRST so its text never collides with 戶型/狀態
+  // Lock 備註 column FIRST so its text never collides with 戶型/狀態
   const note = findCol([/備註/, /說明/, /銷售狀態/]);
   const project = findCol([/^建案名稱$/, /建案/, /案名/]);
   const unit = findCol([/^戶型$/, /戶型/, /戶別/]);
@@ -725,7 +233,7 @@ function mapHeadersStrict(headers) {
 }
 
 // ---------------------------------------------------------
-// 5. 結構化單筆紀錄建置與稽核判定
+// 4. 結構化單筆紀錄建置與稽核判定
 // ---------------------------------------------------------
 function buildRecord(raw) {
   const unit = String(raw.unit || "").trim();
@@ -807,7 +315,6 @@ function buildRecord(raw) {
 
 function ingestTableMatrix(rows2d, defaultProjectName) {
   if (!rows2d || rows2d.length < 2) return 0;
-  // Find first non-empty header row
   let headerIdx = 0;
   for (let i = 0; i < Math.min(5, rows2d.length); i++) {
     const joined = (rows2d[i] || []).join("");
@@ -859,7 +366,7 @@ function ingestTableMatrix(rows2d, defaultProjectName) {
 }
 
 // ---------------------------------------------------------
-// 6. 篩選、基準線與四象限計算引擎
+// 5. 篩選、基準線與四象限計算引擎
 // ---------------------------------------------------------
 function getProjectColorMap() {
   const projs = [...new Set(state.rawRows.map(r => r.project))];
@@ -924,6 +431,11 @@ function computeAnalysis() {
     let status = "VALID";
     let reason = "正常納入基準線與矩陣圖";
 
+    // Priority order:
+    // 1. Pure cancelled units
+    // 2. Merged units (if excluded by user)
+    // 3. Special / terrace / 1F / top-floor / burst outliers (detected BEFORE missing score so they are clearly counted!)
+    // 4. Missing score or zero sales
     if (state.excludeCancel && r.isPureCancelled) {
       status = "CANCEL";
       reason = "純解約戶（依規則排除）";
@@ -931,6 +443,12 @@ function computeAnalysis() {
     } else if (state.excludeMerged && r.isMergedUnit) {
       status = "OUTLIER";
       reason = "合併戶（已勾選排除）";
+      counts.outliers++;
+    } else if (state.isolateOutliers && r.isOutlierUnit) {
+      status = "OUTLIER";
+      reason = r.achieveRate === null
+        ? "露臺 / 1F / 特殊極端戶（已隔離不計基準線，且尚無評分）"
+        : "露臺 / 1F / 單月爆量極端戶（已隔離不計基準線）";
       counts.outliers++;
     } else if (r.achieveRate === null) {
       status = "MISSING";
@@ -940,10 +458,6 @@ function computeAnalysis() {
       status = "MISSING";
       reason = "未成交戶（去化動能為 0）";
       counts.missing++;
-    } else if (state.isolateOutliers && r.isOutlierUnit) {
-      status = "OUTLIER";
-      reason = "露臺 / 1F / 單月爆量極端戶（已隔離不計基準線）";
-      counts.outliers++;
     }
 
     auditRows.push({ ...r, segLabel, status, reason });
@@ -1030,13 +544,24 @@ function computeAnalysis() {
 }
 
 // ---------------------------------------------------------
-// 7. Chart.js 自訂插件：四象限底色、基準線、建議帶與 2D 防重疊標籤
+// 6. Chart.js 自訂插件：白底繪製、四象限底色、基準線與 2D 防重疊標籤
 // ---------------------------------------------------------
 const fgrMatrixPlugin = {
   id: "fgrMatrixPlugin",
+
+  // Paint pure white canvas background BEFORE Chart.js draws axes, grids, ticks, and titles!
+  beforeDraw(chart) {
+    const { ctx, width, height } = chart;
+    ctx.save();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  },
+
+  // Draw quadrant shading, recommended band, and benchmark lines ONLY inside chartArea
   beforeDatasetsDraw(chart) {
     const comp = state.lastComputed;
-    if (!comp) return;
+    if (!comp || !comp.allPlotted.length) return;
     const { ctx, chartArea, scales } = chart;
     if (!chartArea || !scales.x || !scales.y) return;
 
@@ -1045,9 +570,6 @@ const fgrMatrixPlugin = {
     const yLine = Math.min(Math.max(scales.y.getPixelForValue(100), top), bottom);
 
     ctx.save();
-    // Crisp pure white background
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(0, 0, chart.width, chart.height);
 
     // 4 Quadrant soft tinted fills
     ctx.fillStyle = QUADRANT_META.Q1.bg;
@@ -1123,17 +645,28 @@ const fgrMatrixPlugin = {
   },
 
   afterDatasetsDraw(chart) {
-    if (state.labelMode === "none") return;
     const comp = state.lastComputed;
-    if (!comp || !comp.allPlotted.length) return;
     const { ctx, chartArea } = chart;
     if (!chartArea) return;
-
     const { left, right, top, bottom } = chartArea;
+
+    // Empty-state guidance text inside chart area when no data is loaded
+    if (!comp || !comp.allPlotted.length) {
+      ctx.save();
+      ctx.fillStyle = "#5A6D53";
+      ctx.font = "600 14px 'Noto Sans TC', 'Microsoft JhengHei', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("請於上方匯入建案《各房型分析表》（.xlsx / .csv）或貼上資料以產生四象限矩陣圖", (left + right) / 2, (top + bottom) / 2);
+      ctx.restore();
+      return;
+    }
+
+    if (state.labelMode === "none") return;
+
     ctx.save();
     ctx.font = "600 11px 'Noto Sans TC', 'Microsoft JhengHei', sans-serif";
 
-    // Gather visible points and initialize label boxes
     const boxes = [];
     chart.data.datasets.forEach((ds, dsIdx) => {
       const meta = chart.getDatasetMeta(dsIdx);
@@ -1185,7 +718,6 @@ const fgrMatrixPlugin = {
           }
         }
       }
-      // Clamp back inside chartArea
       for (const b of boxes) {
         b.x = Math.max(left + 2, Math.min(b.x, right - b.w - 2));
         b.y = Math.max(top + 22, Math.min(b.y, bottom - b.h - 22));
@@ -1206,13 +738,11 @@ const fgrMatrixPlugin = {
         ctx.stroke();
       }
 
-      // White pill badge
       ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
       ctx.strokeStyle = "rgba(157, 192, 139, 0.85)";
       ctx.lineWidth = 1;
-      const rad = 4;
       ctx.beginPath();
-      ctx.roundRect(b.x, b.y, b.w, b.h, rad);
+      ctx.roundRect(b.x, b.y, b.w, b.h, 4);
       ctx.fill();
       ctx.stroke();
 
@@ -1227,7 +757,7 @@ const fgrMatrixPlugin = {
 };
 
 // ---------------------------------------------------------
-// 8. UI 渲染函式群
+// 7. UI 渲染函式群
 // ---------------------------------------------------------
 function calcBubbleRadius(totalPrice) {
   const p = totalPrice || 2500;
@@ -1242,7 +772,7 @@ function renderProjectTags() {
   const projs = Object.keys(counts);
 
   if (!projs.length) {
-    el.innerHTML = `<span class="text-xs fgr-muted">尚未匯入任何建案資料，可拖曳 Excel 檔或點擊右上角載入完稿示範資料。</span>`;
+    el.innerHTML = `<span class="text-xs fgr-muted">尚未匯入任何建案資料，請點擊上方虛線區選取或拖曳《各房型分析表》檔案。</span>`;
     return;
   }
 
@@ -1282,34 +812,42 @@ function renderProjectTags() {
 function renderFilterChips() {
   const rooms = [...new Set(state.rawRows.map(r => r.roomGroup))].sort();
   const rEl = document.getElementById("roomFilterList");
-  rEl.innerHTML = rooms.map(rm => `
-    <button type="button" class="fgr-chip ${state.selectedRooms.has(rm) ? "active-forest" : ""}" data-room="${escapeHtml(rm)}">${escapeHtml(rm)}</button>
-  `).join("");
-  rEl.querySelectorAll("button").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const rm = btn.dataset.room;
-      if (state.selectedRooms.has(rm)) state.selectedRooms.delete(rm);
-      else state.selectedRooms.add(rm);
-      refreshAll();
+  if (!rooms.length) {
+    rEl.innerHTML = `<span class="text-xs fgr-muted">匯入資料後自動產生房型群組篩選器</span>`;
+  } else {
+    rEl.innerHTML = rooms.map(rm => `
+      <button type="button" class="fgr-chip ${state.selectedRooms.has(rm) ? "active-forest" : ""}" data-room="${escapeHtml(rm)}">${escapeHtml(rm)}</button>
+    `).join("");
+    rEl.querySelectorAll("button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const rm = btn.dataset.room;
+        if (state.selectedRooms.has(rm)) state.selectedRooms.delete(rm);
+        else state.selectedRooms.add(rm);
+        refreshAll();
+      });
     });
-  });
+  }
 
   const colorMap = getProjectColorMap();
   const projs = [...new Set(state.rawRows.map(r => r.project))];
   const pEl = document.getElementById("projectFilterList");
-  pEl.innerHTML = projs.map(p => `
-    <button type="button" class="fgr-chip ${state.selectedProjects.has(p) ? "active" : ""}" data-proj="${escapeHtml(p)}">
-      <span class="fgr-dot" style="background:${colorMap[p]}"></span>${escapeHtml(p)}
-    </button>
-  `).join("");
-  pEl.querySelectorAll("button").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const p = btn.dataset.proj;
-      if (state.selectedProjects.has(p)) state.selectedProjects.delete(p);
-      else state.selectedProjects.add(p);
-      refreshAll();
+  if (!projs.length) {
+    pEl.innerHTML = `<span class="text-xs fgr-muted">匯入資料後自動產生建案篩選器</span>`;
+  } else {
+    pEl.innerHTML = projs.map(p => `
+      <button type="button" class="fgr-chip ${state.selectedProjects.has(p) ? "active" : ""}" data-proj="${escapeHtml(p)}">
+        <span class="fgr-dot" style="background:${colorMap[p]}"></span>${escapeHtml(p)}
+      </button>
+    `).join("");
+    pEl.querySelectorAll("button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const p = btn.dataset.proj;
+        if (state.selectedProjects.has(p)) state.selectedProjects.delete(p);
+        else state.selectedProjects.add(p);
+        refreshAll();
+      });
     });
-  });
+  }
 }
 
 function renderAudit(comp) {
@@ -1320,6 +858,11 @@ function renderAudit(comp) {
   document.getElementById("auditMissing").textContent = comp.counts.missing;
 
   const tbody = document.getElementById("auditTableBody");
+  if (!comp.auditRows.length) {
+    tbody.innerHTML = `<tr><td colspan="10" class="px-3 py-4 text-center fgr-muted">尚未匯入任何資料</td></tr>`;
+    return;
+  }
+
   const statusBadge = {
     VALID: '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">有效</span>',
     CANCEL: '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">解約</span>',
@@ -1464,7 +1007,7 @@ function renderMatrixChart(comp) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      layout: { padding: { top: 22, right: 18, bottom: 6, left: 6 } },
+      layout: { padding: { top: 24, right: 18, bottom: 8, left: 8 } },
       scales: {
         x: {
           min: 0,
@@ -1473,10 +1016,14 @@ function renderMatrixChart(comp) {
             display: true,
             text: getXAxisTitle(),
             color: "#40513B",
-            font: { size: 12, weight: "700" }
+            font: { size: 12, weight: "700", family: "'Noto Sans TC', 'Microsoft JhengHei', sans-serif" }
           },
-          grid: { color: "rgba(157, 192, 139, 0.25)" },
-          ticks: { color: "#5A6D53" }
+          grid: { color: "rgba(157, 192, 139, 0.28)" },
+          border: { color: "#9DC08B", width: 1.5 },
+          ticks: {
+            color: "#40513B",
+            font: { size: 11, weight: "600" }
+          }
         },
         y: {
           min: yAxisMin,
@@ -1485,11 +1032,13 @@ function renderMatrixChart(comp) {
             display: true,
             text: "及格基準達成率 (%) — 衡量室內格局工學品質",
             color: "#40513B",
-            font: { size: 12, weight: "700" }
+            font: { size: 12, weight: "700", family: "'Noto Sans TC', 'Microsoft JhengHei', sans-serif" }
           },
-          grid: { color: "rgba(157, 192, 139, 0.25)" },
+          grid: { color: "rgba(157, 192, 139, 0.28)" },
+          border: { color: "#9DC08B", width: 1.5 },
           ticks: {
-            color: "#5A6D53",
+            color: "#40513B",
+            font: { size: 11, weight: "600" },
             callback: (v) => `${v}%`
           }
         }
@@ -1602,7 +1151,10 @@ function renderPMTable(comp) {
 
   const tbody = document.getElementById("pmTableBody");
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-6 text-center fgr-muted">目前篩選條件下無符合資料</td></tr>`;
+    const emptyMsg = state.rawRows.length === 0
+      ? "尚未匯入建案資料，請於上方上傳《各房型分析表》"
+      : "目前篩選條件下無符合資料";
+    tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-6 text-center fgr-muted">${emptyMsg}</td></tr>`;
     return;
   }
 
@@ -1661,7 +1213,7 @@ function refreshAll() {
 }
 
 // ---------------------------------------------------------
-// 9. 檔案匯入 / 匯出（.xlsx / .csv / PNG / 範本）
+// 8. 檔案匯入 / 匯出（.xlsx / .csv / PNG / 範本）
 // ---------------------------------------------------------
 function handleFiles(fileList) {
   const files = Array.from(fileList || []);
@@ -1747,22 +1299,8 @@ function exportPMXlsx() {
   XLSX.writeFile(wb, `2026_FGR_跨案PM決策診斷總表_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
-function loadVerifiedDemoData() {
-  state.rawRows = [];
-  state.selectedRooms.clear();
-  state.selectedProjects.clear();
-  state.selectedUnitId = null;
-  VERIFIED_XINYI_27.forEach(item => {
-    const rec = buildRecord(item);
-    state.rawRows.push(rec);
-    state.selectedRooms.add(rec.roomGroup);
-    state.selectedProjects.add(rec.project);
-  });
-  refreshAll();
-}
-
 // ---------------------------------------------------------
-// 10. 工具輔助函式
+// 9. 工具輔助函式
 // ---------------------------------------------------------
 function escapeHtml(str) {
   return String(str ?? "")
@@ -1782,11 +1320,10 @@ function hexToRgba(hex, alpha) {
 }
 
 // ---------------------------------------------------------
-// 11. 事件綁定與雙保險啟動（相容 CodePen 與 GitHub Pages）
+// 10. 事件綁定與雙保險啟動（相容 CodePen 與 GitHub Pages）
 // ---------------------------------------------------------
 function initApp() {
   // Header toolbar
-  document.getElementById("btnLoadDemo").addEventListener("click", loadVerifiedDemoData);
   document.getElementById("btnTplXlsx").addEventListener("click", () => downloadTemplate("xlsx"));
   document.getElementById("btnTplCsv").addEventListener("click", () => downloadTemplate("csv"));
   document.getElementById("btnPrintPdf").addEventListener("click", () => window.print());
@@ -1958,8 +1495,8 @@ function initApp() {
     refreshAll();
   });
 
-  // Default load verified 27-unit dataset on startup
-  loadVerifiedDemoData();
+  // Initialize clean empty workspace ready for user uploads
+  refreshAll();
 }
 
 if (document.readyState === "loading") {
