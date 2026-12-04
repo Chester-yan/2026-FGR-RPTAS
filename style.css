@@ -350,6 +350,25 @@ input[type="checkbox"] {
   margin-top: 3px;
 }
 
+/* Room Supply Cards */
+.fgr-supply-card {
+  background-color: var(--fgr-cream-soft);
+  border: 1px solid var(--fgr-sage);
+  border-radius: 0.75rem;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.fgr-supply-card:hover {
+  background-color: var(--fgr-cream);
+  border-color: var(--fgr-forest);
+}
+.fgr-supply-card.is-filtered-out {
+  opacity: 0.45;
+  background-color: #F8FAFC;
+  border-style: dashed;
+}
+
 /* Quadrant Mini Tiles */
 .fgr-q-tile {
   padding: 8px 10px;
@@ -414,6 +433,9 @@ input[type="checkbox"] {
   }
   .no-print {
     display: none !important;
+  }
+  .print-only-block {
+    display: block !important;
   }
   .fgr-card, .fgr-kpi-card {
     box-shadow: none !important;

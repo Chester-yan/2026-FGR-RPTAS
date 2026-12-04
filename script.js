@@ -1,6 +1,6 @@
 /* =========================================================
    2026 FGR-RPTAS 區域房型分析系統 — 核心運算與視覺化引擎 (script.js)
-   純淨通用版：依據使用者匯入資料動態運算（無內嵌特定區域資料）
+   純淨通用版：含區域範疇設定、全住宅房型供給統計、同案同房型智慧消歧與檢核報表內嵌預覽
    ========================================================= */
 
 // ---------------------------------------------------------
@@ -10,6 +10,18 @@ const PROJECT_COLORS = [
   "#2E6F40", "#2563EB", "#D97706", "#7C3AED",
   "#DC2626", "#0891B2", "#B45309", "#4F46E5"
 ];
+
+const CITY_LIMIT_MAP = {
+  "台北市": 7000,
+  "新北市": 6000,
+  "桃園市": 4000,
+  "台中市": 4000,
+  "台南市": 4000,
+  "高雄市": 4000,
+  "其他縣市": 4000
+};
+
+const ROOM_SORT_ORDER = ["1房", "1+1房", "2房", "2+1房", "3房", "3+1房", "4房", "非住宅/店面", "其他"];
 
 const QUADRANT_META = {
   Q1: {
@@ -49,6 +61,12 @@ const QUADRANT_META = {
 const state = {
   rawRows: [],
   nextId: 1,
+  // Region metadata
+  regionCity: "台北市",
+  regionDistrict: "",
+  regionCircle: "",
+  regionDate: "",
+  // Stage 1 & filters
   cityLimit: 7000,
   priceBasis: "withParkingFirst",
   segment: "A",
@@ -62,23 +80,40 @@ const state = {
   xMetric: "speed",
   xBenchMode: "mean",
   colorMode: "quadrant",
-  labelMode: "compact",
+  labelMode: "projectRoom",
   zoomMode: "auto",
   quadFilter: "ALL",
   sortKey: "achieveRate",
   sortAsc: false,
   selectedUnitId: null,
   chartInstance: null,
-  lastComputed: null
+  lastComputed: null,
+  // In-memory Blob URLs for check reports (.pdf / images)
+  reportFiles: [],
+  nextReportId: 1
 };
 
 // ---------------------------------------------------------
-// 2. 數值、檔名與結構化欄位清洗工具
+// 2. 區域標示格式化與數值清洗工具
 // ---------------------------------------------------------
+function getRegionSummaryText() {
+  const loc = [state.regionCity, state.regionDistrict.trim()].filter(Boolean).join("");
+  const circle = state.regionCircle.trim();
+  const date = state.regionDate.trim();
+  const parts = [];
+  if (loc) parts.push(loc);
+  if (circle) parts.push(circle);
+  let base = parts.join(" · ");
+  if (date) {
+    base = base ? `${base}（基準日：${date}）` : `統計基準日：${date}`;
+  }
+  return base;
+}
+
 function cleanProjectNameFromFilename(filename) {
   let s = String(filename || "未命名建案").replace(/\.[^.]+$/, "");
   s = s.replace(/^\d{6,8}[\s_\-]*/g, "");
-  s = s.replace(/[\s_\-]*(各房型分析表|房型分析表|各房型分析|房型分析|完稿版|修訂版|系統匯入版|完稿匯入版)+/g, "");
+  s = s.replace(/[\s_\-]*(各房型分析表|房型分析表|各房型分析|房型分析|房型檢核報表|檢核報表|完稿版|修訂版|系統匯入版|完稿匯入版)+/g, "");
   s = s.replace(/^[\s_\-]+|[\s_\-]+$/g, "");
   return s || "未命名建案";
 }
@@ -119,7 +154,6 @@ function parseQtyCell(raw) {
     return { sold: m, total: d, text: `${m}/${d}` };
   }
   const s = String(raw).trim();
-  // Recover ISO date strings like 2026-05-05 (Excel auto-converted 5/5)
   const isoMatch = s.match(/^\d{4}-(\d{1,2})-(\d{1,2})/);
   if (isoMatch) {
     const m = parseInt(isoMatch[1], 10);
@@ -167,6 +201,17 @@ function normalizeRoomGroup(roomStr) {
   return s || "其他";
 }
 
+function sortRoomGroups(roomList) {
+  return [...roomList].sort((a, b) => {
+    const ia = ROOM_SORT_ORDER.indexOf(a);
+    const ib = ROOM_SORT_ORDER.indexOf(b);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return a.localeCompare(b, "zh-TW");
+  });
+}
+
 function shortenProjectName(name) {
   let s = String(name || "").trim();
   if (s.includes("-")) {
@@ -194,7 +239,8 @@ function extractShortUnitCode(unitStr, floorStr) {
 // 3. 嚴格表頭優先序對應（先鎖定備註欄避免欄位覆蓋）
 // ---------------------------------------------------------
 function mapHeadersStrict(headers) {
-  const norm = headers.map(h => String(h || "").replace(/[\r\n\s]+/g, ""));
+  const norm = headers.map(h => String(h || "").replace(/[
+\s]+/g, ""));
   const used = new Set();
   const findCol = (patterns) => {
     for (const pat of patterns) {
@@ -207,7 +253,6 @@ function mapHeadersStrict(headers) {
     return -1;
   };
 
-  // Lock 備註 column FIRST so its text never collides with 戶型/狀態
   const note = findCol([/備註/, /說明/, /銷售狀態/]);
   const project = findCol([/^建案名稱$/, /建案/, /案名/]);
   const unit = findCol([/^戶型$/, /戶型/, /戶別/]);
@@ -268,7 +313,6 @@ function buildRecord(raw) {
   const share = parsePercentMetric(raw.share, false);
   const roomGroup = normalizeRoomGroup(room);
 
-  // Structural classification (strictly from unit/room/floor — NEVER free-text note!)
   const isPureCancelled = (/解約/.test(unit)) || (qtyParsed.sold === 0 && /全部解約/.test(unit));
   const isMergedUnit = /合併/.test(unit) || /合併/.test(room);
   const isOutlierUnit = /露臺|露台|頂樓|一樓|1F|特殊|毛胚/.test(unit)
@@ -309,7 +353,9 @@ function buildRecord(raw) {
     note,
     isPureCancelled,
     isMergedUnit,
-    isOutlierUnit
+    isOutlierUnit,
+    matchedReportId: null,
+    manualReportId: null
   };
 }
 
@@ -362,11 +408,189 @@ function ingestTableMatrix(rows2d, defaultProjectName) {
     state.selectedProjects.add(rec.project);
     added++;
   }
+  autoMatchReports();
   return added;
 }
 
 // ---------------------------------------------------------
-// 5. 篩選、基準線與四象限計算引擎
+// 5. 《房型檢核報表》PDF / 家配圖記憶體暫存與智慧配對引擎
+// ---------------------------------------------------------
+function extractUnitTokensForMatch(unitStr) {
+  const tokens = new Set();
+  const u = String(unitStr || "");
+  const paren = u.match(/[（(]([^）)]+)[）)]/);
+  const target = paren ? paren[1] : u;
+  const cleaned = target.replace(/含\d+[-～~]\d+F[^）)]*/g, "");
+  const matches = cleaned.match(/[A-Z]\d*/gi) || [];
+  matches.forEach(m => tokens.add(m.toUpperCase()));
+  return [...tokens];
+}
+
+function extractFloorTokensForMatch(textStr) {
+  const matches = String(textStr || "").match(/\d+(?=[-～~]?\d*F)/gi) || [];
+  return matches.map(m => `${m}F`);
+}
+
+function scoreReportMatch(rec, rep) {
+  const fname = rep.name;
+  const projFull = rec.project.trim();
+  const projShort = shortenProjectName(projFull);
+
+  let score = 0;
+  if (projFull && fname.includes(projFull)) {
+    score += 100;
+  } else if (projShort && projShort.length >= 2 && fname.includes(projShort)) {
+    score += 80;
+  } else {
+    return 0; // Must match project name
+  }
+
+  const unitTokens = extractUnitTokensForMatch(rec.unit);
+  let unitMatched = false;
+  for (let i = 0; i < unitTokens.length; i++) {
+    const tok = unitTokens[i];
+    // Boundary check so 'A' does not falsely match 'A1'
+    const pat = new RegExp(`(?:^|[^A-Z0-9])${tok}(?:戶|[^A-Z0-9]|$)`, "i");
+    if (pat.test(fname)) {
+      score += (i === 0 ? 55 : 48);
+      unitMatched = true;
+      break;
+    }
+  }
+  if (!unitMatched) return 0;
+
+  // Floor tie-breaker (e.g., 18F vs 3F for same unit code A1, or 11F-A vs 4F-A)
+  const repFloors = extractFloorTokensForMatch(fname);
+  if (repFloors.length > 0 && rec.floor) {
+    for (const fl of repFloors) {
+      const num = parseInt(fl, 10);
+      if (rec.floor.includes(fl)) {
+        score += 30;
+        break;
+      }
+      // Check range like 18～24F or 3～15F
+      const rangeMatches = [...rec.floor.matchAll(/(\d+)\s*[-～~]\s*(\d+)\s*F/gi)];
+      for (const rm of rangeMatches) {
+        const lo = parseInt(rm[1], 10);
+        const hi = parseInt(rm[2], 10);
+        if (num >= lo && num <= hi) {
+          score += 20;
+          break;
+        }
+      }
+    }
+  }
+  return score;
+}
+
+function autoMatchReports() {
+  state.reportFiles.forEach(rep => { rep.matchedCount = 0; });
+
+  state.rawRows.forEach(rec => {
+    if (rec.manualReportId !== null) {
+      const exists = state.reportFiles.find(x => x.id === rec.manualReportId);
+      if (exists) {
+        rec.matchedReportId = exists.id;
+        exists.matchedCount++;
+        return;
+      } else {
+        rec.manualReportId = null;
+      }
+    }
+
+    let bestRep = null;
+    let bestScore = 0;
+    for (const rep of state.reportFiles) {
+      const sc = scoreReportMatch(rec, rep);
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestRep = rep;
+      }
+    }
+    if (bestRep && bestScore >= 120) {
+      rec.matchedReportId = bestRep.id;
+      bestRep.matchedCount++;
+    } else {
+      rec.matchedReportId = null;
+    }
+  });
+}
+
+function handleReportFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  files.forEach(file => {
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    const isImg = file.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(file.name);
+    if (!isPdf && !isImg) return;
+
+    // Replace existing report with exact same filename if re-uploaded
+    const existingIdx = state.reportFiles.findIndex(r => r.name === file.name);
+    if (existingIdx !== -1) {
+      URL.revokeObjectURL(state.reportFiles[existingIdx].blobUrl);
+      state.reportFiles.splice(existingIdx, 1);
+    }
+
+    state.reportFiles.push({
+      id: state.nextReportId++,
+      name: file.name,
+      isPdf,
+      sizeMB: (file.size / (1024 * 1024)).toFixed(2),
+      blobUrl: URL.createObjectURL(file),
+      matchedCount: 0
+    });
+  });
+  autoMatchReports();
+  refreshAll();
+}
+
+function clearAllReportFiles() {
+  state.reportFiles.forEach(r => URL.revokeObjectURL(r.blobUrl));
+  state.reportFiles = [];
+  state.rawRows.forEach(rec => {
+    rec.matchedReportId = null;
+    rec.manualReportId = null;
+  });
+  refreshAll();
+}
+
+function renderReportTags() {
+  const wrap = document.getElementById("reportStatusWrap");
+  const listEl = document.getElementById("reportTagList");
+  if (!state.reportFiles.length) {
+    wrap.classList.add("hidden");
+    return;
+  }
+  wrap.classList.remove("hidden");
+  document.getElementById("reportTotalCount").textContent = state.reportFiles.length;
+  const matchedUnits = state.rawRows.filter(r => r.matchedReportId !== null).length;
+  document.getElementById("reportMatchedCount").textContent = matchedUnits;
+
+  listEl.innerHTML = state.reportFiles.map(rep => `
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] border ${rep.matchedCount > 0 ? "bg-emerald-50 border-emerald-300 text-emerald-800" : "bg-slate-50 border-slate-300 text-slate-600"}">
+      <span>${rep.isPdf ? "📄" : "🖼️"}</span>
+      <span class="font-semibold truncate max-w-[200px]" title="${escapeHtml(rep.name)}">${escapeHtml(rep.name)}</span>
+      <span class="opacity-75">(${rep.matchedCount > 0 ? `已配對 ${rep.matchedCount} 戶` : "待配對"})</span>
+      <button type="button" class="rep-del-btn text-slate-400 hover:text-rose-600 font-bold ml-0.5" data-rep-id="${rep.id}" title="移除此報表">&times;</button>
+    </span>
+  `).join("");
+
+  listEl.querySelectorAll(".rep-del-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = parseInt(btn.dataset.repId, 10);
+      const idx = state.reportFiles.findIndex(x => x.id === id);
+      if (idx !== -1) {
+        URL.revokeObjectURL(state.reportFiles[idx].blobUrl);
+        state.reportFiles.splice(idx, 1);
+        autoMatchReports();
+        refreshAll();
+      }
+    });
+  });
+}
+
+// ---------------------------------------------------------
+// 6. 篩選、區域房型供給統計、基準線與四象限計算引擎
 // ---------------------------------------------------------
 function getProjectColorMap() {
   const projs = [...new Set(state.rawRows.map(r => r.project))];
@@ -420,8 +644,13 @@ function computeAnalysis() {
   const eligibleBase = [];
   const plottedOutliers = [];
 
+  // Option A Regional Room Supply Population:
+  // All residential unit types in selected projects & selected Stage 1 segment (including unrated/unsold/merged, excluding cancelled & non-residential)
+  const supplyMap = {};
+  let totalSupplyUnits = 0;
+  let totalSoldUnits = 0;
+
   for (const r of state.rawRows) {
-    // Stage 1 binary segmentation check
     const judgePrice = (state.priceBasis === "withParkingFirst" && r.withParkMid !== null)
       ? r.withParkMid
       : r.pureTotalMid;
@@ -431,11 +660,6 @@ function computeAnalysis() {
     let status = "VALID";
     let reason = "正常納入基準線與矩陣圖";
 
-    // Priority order:
-    // 1. Pure cancelled units
-    // 2. Merged units (if excluded by user)
-    // 3. Special / terrace / 1F / top-floor / burst outliers (detected BEFORE missing score so they are clearly counted!)
-    // 4. Missing score or zero sales
     if (state.excludeCancel && r.isPureCancelled) {
       status = "CANCEL";
       reason = "純解約戶（依規則排除）";
@@ -462,23 +686,54 @@ function computeAnalysis() {
 
     auditRows.push({ ...r, segLabel, status, reason });
 
-    // Apply Stage 1 & Room/Project Filters for chart plotting
     const segPass = state.segment === "ALL" || segLabel === state.segment;
     const roomPass = state.selectedRooms.has(r.roomGroup);
     const projPass = state.selectedProjects.has(r.project);
 
+    // Accumulate Option A Room Supply Population (respecting segment & project filters, excluding cancelled & shops)
+    if (segPass && projPass && !r.isPureCancelled && r.roomGroup !== "非住宅/店面") {
+      if (!supplyMap[r.roomGroup]) {
+        supplyMap[r.roomGroup] = {
+          roomGroup: r.roomGroup,
+          supplyUnits: 0,
+          soldUnits: 0,
+          unitTypeCount: 0,
+          plottedCount: 0
+        };
+      }
+      const uTot = r.totalCount !== null ? r.totalCount : 1;
+      const uSold = r.soldCount !== null ? r.soldCount : 0;
+      supplyMap[r.roomGroup].supplyUnits += uTot;
+      supplyMap[r.roomGroup].soldUnits += uSold;
+      supplyMap[r.roomGroup].unitTypeCount += 1;
+      totalSupplyUnits += uTot;
+      totalSoldUnits += uSold;
+    }
+
     if (segPass && roomPass && projPass) {
       if (status === "VALID") {
         eligibleBase.push({ ...r, segLabel, isPlottedOutlier: false });
+        if (supplyMap[r.roomGroup]) supplyMap[r.roomGroup].plottedCount += 1;
       } else if (status === "OUTLIER" && state.showOutliers && r.achieveRate !== null) {
         plottedOutliers.push({ ...r, segLabel, isPlottedOutlier: true });
+        if (supplyMap[r.roomGroup]) supplyMap[r.roomGroup].plottedCount += 1;
       }
     }
   }
 
   counts.valid = eligibleBase.length;
 
-  // Compute Benchmark Lines strictly from eligibleBase (excluding isolated outliers)
+  const supplyList = sortRoomGroups(Object.keys(supplyMap)).map(rg => {
+    const item = supplyMap[rg];
+    return {
+      ...item,
+      unsoldUnits: Math.max(0, item.supplyUnits - item.soldUnits),
+      sharePct: totalSupplyUnits > 0 ? (item.supplyUnits / totalSupplyUnits) * 100 : 0,
+      clearRatePct: item.supplyUnits > 0 ? (item.soldUnits / item.supplyUnits) * 100 : 0
+    };
+  });
+
+  // Compute Benchmark Lines strictly from eligibleBase
   const xVals = eligibleBase.map(getXValue);
   const xBench = state.xBenchMode === "median" ? calcMedian(xVals) : calcMean(xVals);
   const yBench = 100.0;
@@ -498,21 +753,35 @@ function computeAnalysis() {
   const plottedExtra = plottedOutliers.map(classify);
   const allPlotted = [...plottedBase, ...plottedExtra];
 
-  // Generate disambiguated compact labels
-  const labelCounts = {};
+  // Option A Bubble Labels:
+  // 1 bubble for (project + roomGroup) -> "閱翠 1+1房" / "新濠信義 2房"
+  // >= 2 bubbles for (project + roomGroup) -> "閱翠 2房(A)" / "閱翠 2房(C/E)" (and floor hint if unit code also collides)
+  const projRoomCounts = {};
+  const projRoomUnitCounts = {};
   allPlotted.forEach(item => {
     const shortP = shortenProjectName(item.project);
     const { code } = extractShortUnitCode(item.unit, item.floor);
-    const baseLbl = `${shortP} ${code}`;
-    labelCounts[baseLbl] = (labelCounts[baseLbl] || 0) + 1;
+    const prKey = `${shortP}||${item.roomGroup}`;
+    const pruKey = `${shortP}||${item.roomGroup}||${code}`;
+    projRoomCounts[prKey] = (projRoomCounts[prKey] || 0) + 1;
+    projRoomUnitCounts[pruKey] = (projRoomUnitCounts[pruKey] || 0) + 1;
   });
 
   allPlotted.forEach(item => {
     const shortP = shortenProjectName(item.project);
     const { code, floorHint } = extractShortUnitCode(item.unit, item.floor);
-    const baseLbl = `${shortP} ${code}`;
-    item.shortUnit = (labelCounts[baseLbl] > 1 && floorHint) ? `${code}(${floorHint})` : code;
-    item.compactLabel = (labelCounts[baseLbl] > 1 && floorHint) ? `${shortP} ${code}(${floorHint})` : baseLbl;
+    const prKey = `${shortP}||${item.roomGroup}`;
+    const pruKey = `${shortP}||${item.roomGroup}||${code}`;
+
+    if (projRoomCounts[prKey] > 1) {
+      if (projRoomUnitCounts[pruKey] > 1 && floorHint) {
+        item.projectRoomLabel = `${shortP} ${item.roomGroup}(${code}·${floorHint})`;
+      } else {
+        item.projectRoomLabel = `${shortP} ${item.roomGroup}(${code})`;
+      }
+    } else {
+      item.projectRoomLabel = `${shortP} ${item.roomGroup}`;
+    }
   });
 
   // KPIs
@@ -540,16 +809,19 @@ function computeAnalysis() {
     Q4: plottedBase.filter(r => r.quadrant === "Q4").length
   };
 
-  return { counts, auditRows, plottedBase, plottedExtra, allPlotted, xBench, yBench, kpi, qCounts };
+  return {
+    counts, auditRows, plottedBase, plottedExtra, allPlotted,
+    xBench, yBench, kpi, qCounts,
+    supplyList, totalSupplyUnits, totalSoldUnits
+  };
 }
 
 // ---------------------------------------------------------
-// 6. Chart.js 自訂插件：白底繪製、四象限底色、基準線與 2D 防重疊標籤
+// 7. Chart.js 自訂插件：白底繪製、區域浮水印、四象限底色與 2D 防重疊標籤
 // ---------------------------------------------------------
 const fgrMatrixPlugin = {
   id: "fgrMatrixPlugin",
 
-  // Paint pure white canvas background BEFORE Chart.js draws axes, grids, ticks, and titles!
   beforeDraw(chart) {
     const { ctx, width, height } = chart;
     ctx.save();
@@ -558,7 +830,6 @@ const fgrMatrixPlugin = {
     ctx.restore();
   },
 
-  // Draw quadrant shading, recommended band, and benchmark lines ONLY inside chartArea
   beforeDatasetsDraw(chart) {
     const comp = state.lastComputed;
     if (!comp || !comp.allPlotted.length) return;
@@ -602,7 +873,7 @@ const fgrMatrixPlugin = {
       }
     }
 
-    // Benchmark Dashed Lines (X = dynamic benchmark, Y = fixed 100%)
+    // Benchmark Dashed Lines
     ctx.strokeStyle = "#40513B";
     ctx.lineWidth = 1.6;
     ctx.setLineDash([6, 4]);
@@ -641,6 +912,15 @@ const fgrMatrixPlugin = {
     const clampedTagX = Math.min(Math.max(xLine, left + 55), right - 55);
     ctx.fillText(`基準線 ${comp.xBench.toFixed(2)}${getXUnitLabel()}`, clampedTagX, top - 6);
 
+    // Region Scope Tag on Top-Left above chartArea (included in exported PNG!)
+    const regionTxt = getRegionSummaryText();
+    if (regionTxt) {
+      ctx.fillStyle = "#5A6D53";
+      ctx.font = "600 11px 'Noto Sans TC', 'Microsoft JhengHei', sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`研究區域：${regionTxt}`, left, top - 6);
+    }
+
     ctx.restore();
   },
 
@@ -650,7 +930,6 @@ const fgrMatrixPlugin = {
     if (!chartArea) return;
     const { left, right, top, bottom } = chartArea;
 
-    // Empty-state guidance text inside chart area when no data is loaded
     if (!comp || !comp.allPlotted.length) {
       ctx.save();
       ctx.fillStyle = "#5A6D53";
@@ -677,7 +956,7 @@ const fgrMatrixPlugin = {
         const px = pt.x;
         const py = pt.y;
         if (px < left - 2 || px > right + 2 || py < top - 2 || py > bottom + 2) return;
-        const text = state.labelMode === "unitOnly" ? rawPt.rec.shortUnit : rawPt.rec.compactLabel;
+        const text = state.labelMode === "roomOnly" ? rawPt.rec.roomGroup : rawPt.rec.projectRoomLabel;
         const tw = ctx.measureText(text).width;
         const w = tw + 10;
         const h = 18;
@@ -720,11 +999,10 @@ const fgrMatrixPlugin = {
       }
       for (const b of boxes) {
         b.x = Math.max(left + 2, Math.min(b.x, right - b.w - 2));
-        b.y = Math.max(top + 22, Math.min(b.y, bottom - b.h - 22));
+        b.y = Math.max(top + 22, Math.min(b.y, bottom - h - 22));
       }
     }
 
-    // Draw subtle leader lines & white pill labels
     for (const b of boxes) {
       const cx = b.x + b.w / 2;
       const cy = b.y + b.h / 2;
@@ -757,11 +1035,25 @@ const fgrMatrixPlugin = {
 };
 
 // ---------------------------------------------------------
-// 7. UI 渲染函式群
+// 8. UI 渲染函式群
 // ---------------------------------------------------------
 function calcBubbleRadius(totalPrice) {
   const p = totalPrice || 2500;
   return Math.max(6, Math.min(20, Math.sqrt(p / 22)));
+}
+
+function renderRegionBadges() {
+  const txt = getRegionSummaryText();
+  const badge = document.getElementById("chartRegionBadge");
+  const printTxt = document.getElementById("printRegionText");
+  if (txt) {
+    badge.textContent = txt;
+    badge.classList.remove("hidden");
+    printTxt.textContent = `研究區域範圍：${txt} ｜ 限貸門檻：${state.cityLimit.toLocaleString()} 萬元`;
+  } else {
+    badge.classList.add("hidden");
+    printTxt.textContent = `研究區域範圍：未指定 ｜ 限貸門檻：${state.cityLimit.toLocaleString()} 萬元`;
+  }
 }
 
 function renderProjectTags() {
@@ -795,6 +1087,7 @@ function renderProjectTags() {
         state.selectedProjects.delete(oldName);
         state.selectedProjects.add(newName);
       }
+      autoMatchReports();
       refreshAll();
     });
   });
@@ -804,13 +1097,14 @@ function renderProjectTags() {
       const p = btn.dataset.proj;
       state.rawRows = state.rawRows.filter(r => r.project !== p);
       state.selectedProjects.delete(p);
+      autoMatchReports();
       refreshAll();
     });
   });
 }
 
 function renderFilterChips() {
-  const rooms = [...new Set(state.rawRows.map(r => r.roomGroup))].sort();
+  const rooms = sortRoomGroups([...new Set(state.rawRows.map(r => r.roomGroup))]);
   const rEl = document.getElementById("roomFilterList");
   if (!rooms.length) {
     rEl.innerHTML = `<span class="text-xs fgr-muted">匯入資料後自動產生房型群組篩選器</span>`;
@@ -922,12 +1216,13 @@ function renderAudit(comp) {
     btn.addEventListener("click", () => {
       const id = parseInt(btn.dataset.id, 10);
       state.rawRows = state.rawRows.filter(x => x.id !== id);
+      autoMatchReports();
       refreshAll();
     });
   });
 }
 
-function renderKPIs(comp) {
+function renderKPIsAndSupply(comp) {
   const k = comp.kpi;
   document.getElementById("kpiAvgUnitPrice").textContent = k.count && k.avgUnitPrice
     ? `${k.avgUnitPrice.toFixed(1)} 萬/坪` : "—";
@@ -956,6 +1251,41 @@ function renderKPIs(comp) {
   document.getElementById("q4Count").textContent = comp.qCounts.Q4;
 
   document.getElementById("mixedSegWarning").classList.toggle("hidden", state.segment !== "ALL");
+
+  // Render Regional Room Supply Summary (Option A Population)
+  const totalRate = comp.totalSupplyUnits > 0 ? (comp.totalSoldUnits / comp.totalSupplyUnits) * 100 : 0;
+  document.getElementById("supplyTotalBadge").textContent =
+    `住宅總供給：${comp.totalSupplyUnits.toLocaleString()} 戶（已售 ${comp.totalSoldUnits.toLocaleString()} 戶｜整體去化率 ${totalRate.toFixed(1)}%）`;
+
+  const grid = document.getElementById("roomSupplyGrid");
+  if (!comp.supplyList.length) {
+    grid.innerHTML = `<div class="col-span-full text-xs fgr-muted py-2">匯入資料後自動統計區域各房型供給戶數、去化率與上圖戶型數。</div>`;
+    return;
+  }
+
+  grid.innerHTML = comp.supplyList.map(item => {
+    const isSelected = state.selectedRooms.has(item.roomGroup);
+    return `
+      <div class="fgr-supply-card ${isSelected ? "" : "is-filtered-out"}" data-supply-room="${escapeHtml(item.roomGroup)}" title="點擊切換「${escapeHtml(item.roomGroup)}」篩選">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold fgr-title">${escapeHtml(item.roomGroup)}</span>
+          <span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-white border border-[#9DC08B] fgr-title">${item.sharePct.toFixed(1)}%</span>
+        </div>
+        <div class="text-base font-extrabold fgr-title mt-1">${item.supplyUnits.toLocaleString()} <span class="text-[11px] font-normal fgr-muted">戶</span></div>
+        <div class="text-[10px] fgr-muted mt-0.5">已售 ${item.soldUnits} / 餘 ${item.unsoldUnits} 戶 (${item.clearRatePct.toFixed(0)}%)</div>
+        <div class="text-[10px] text-emerald-700 font-semibold mt-0.5">上圖 ${item.plottedCount} / 共 ${item.unitTypeCount} 戶型</div>
+      </div>
+    `;
+  }).join("");
+
+  grid.querySelectorAll("[data-supply-room]").forEach(card => {
+    card.addEventListener("click", () => {
+      const rm = card.dataset.supplyRoom;
+      if (state.selectedRooms.has(rm)) state.selectedRooms.delete(rm);
+      else state.selectedRooms.add(rm);
+      refreshAll();
+    });
+  });
 }
 
 function renderMatrixChart(comp) {
@@ -1060,13 +1390,16 @@ function renderMatrixChart(comp) {
             label: (item) => {
               const rec = item.raw.rec;
               const qm = QUADRANT_META[rec.quadrant];
-              return [
+              const rep = rec.matchedReportId ? state.reportFiles.find(x => x.id === rec.matchedReportId) : null;
+              const lines = [
                 `象限歸屬：${qm.name}`,
-                `及格達成率：${rec.achieveRate.toFixed(1)}%（實得 ${rec.actualScore} / 及格 ${rec.passScore}）`,
+                `房分達成率：${rec.achieveRate.toFixed(1)}%（實得 ${rec.actualScore} / 及格 ${rec.passScore}）`,
                 `去化動能：${rec.speed.toFixed(2)}%/月｜${rec.monthlyUnits.toFixed(2)} 戶/月｜已售 ${rec.qtyStr}`,
                 `純房屋總價：${rec.pureTotalMid ? Math.round(rec.pureTotalMid).toLocaleString() + " 萬" : "—"}（單價 ${rec.unitPrice ? rec.unitPrice.toFixed(2) + " 萬/坪" : "—"}）`,
                 `純建物坪數：${rec.areaRaw}`
               ];
+              if (rep) lines.push(`檢核報表：已配對（點擊氣泡檢視平面圖）`);
+              return lines;
             }
           }
         }
@@ -1087,10 +1420,45 @@ function renderMatrixChart(comp) {
 function renderInspector(rec) {
   const el = document.getElementById("unitInspector");
   if (!rec) {
-    el.innerHTML = `<div class="h-full flex items-center justify-center text-center fgr-muted py-10">點擊左側矩陣任一氣泡，或下方 PM 診斷總表任一列，即可檢視該戶詳細量化數據與業務決策建議。</div>`;
+    el.innerHTML = `<div class="h-full flex items-center justify-center text-center fgr-muted py-10">點擊左側矩陣任一氣泡，或下方 PM 診斷總表任一列，即可檢視該戶詳細量化數據、業務決策建議與《房型檢核報表》平面圖。</div>`;
     return;
   }
   const qm = QUADRANT_META[rec.quadrant];
+  const rawRec = state.rawRows.find(x => x.id === rec.id) || rec;
+  const matchedRep = rawRec.matchedReportId ? state.reportFiles.find(x => x.id === rawRec.matchedReportId) : null;
+
+  // Build dropdown options for manual report linking
+  const repOptions = [
+    `<option value="">-- ${state.reportFiles.length ? "未配對 / 選擇對應檢核報表" : "尚未匯入檢核報表 PDF"} --</option>`,
+    ...state.reportFiles.map(rf =>
+      `<option value="${rf.id}" ${matchedRep && matchedRep.id === rf.id ? "selected" : ""}>${escapeHtml(rf.name)}</option>`
+    )
+  ].join("");
+
+  let previewHtml = "";
+  if (matchedRep) {
+    if (matchedRep.isPdf) {
+      previewHtml = `
+        <div class="mt-2 rounded-lg overflow-hidden border border-[#9DC08B] bg-white">
+          <iframe src="${matchedRep.blobUrl}#toolbar=0&navpanes=0&view=FitH" class="w-full h-[360px]" title="${escapeHtml(matchedRep.name)}"></iframe>
+        </div>
+      `;
+    } else {
+      previewHtml = `
+        <div class="mt-2 rounded-lg overflow-hidden border border-[#9DC08B] bg-white p-1">
+          <img src="${matchedRep.blobUrl}" alt="${escapeHtml(matchedRep.name)}" class="w-full max-h-[360px] object-contain mx-auto" />
+        </div>
+      `;
+    }
+  } else {
+    previewHtml = `
+      <div class="mt-2 rounded-lg p-3 bg-[#F7F9EE] border border-dashed border-[#9DC08B] text-center space-y-1.5">
+        <div class="text-[11px] fgr-muted">尚無對應之《房型檢核報表》PDF 或家配圖</div>
+        <button type="button" id="btnQuickUploadReport" class="fgr-btn-secondary text-[11px] py-1 px-2.5">+ 匯入檢核報表 PDF / 圖檔</button>
+      </div>
+    `;
+  }
+
   el.innerHTML = `
     <div class="flex items-start justify-between gap-2">
       <div>
@@ -1102,7 +1470,7 @@ function renderInspector(rec) {
 
     <div class="grid grid-cols-2 gap-2 pt-1">
       <div class="rounded-lg p-2 bg-[#F7F9EE] border border-[#9DC08B]/50">
-        <div class="text-[10px] fgr-muted">及格基準達成率</div>
+        <div class="text-[10px] fgr-muted">房分達成率</div>
         <div class="text-base font-extrabold ${rec.achieveRate >= 100 ? "text-emerald-700" : "text-rose-700"}">${rec.achieveRate.toFixed(1)}%</div>
         <div class="text-[10px] fgr-muted">實得 ${rec.actualScore} / 及格 ${rec.passScore}</div>
       </div>
@@ -1128,8 +1496,39 @@ function renderInspector(rec) {
       <p class="text-xs leading-relaxed fgr-title">${qm.advice}</p>
     </div>
 
+    <!-- Linked Check Report / Floorplan Preview Section -->
+    <div class="pt-1.5 border-t fgr-border-soft">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <span class="text-[11px] font-bold fgr-title">《房型檢核報表》/ 平面圖連動預覽</span>
+        ${matchedRep ? `<a href="${matchedRep.blobUrl}" target="_blank" rel="noopener" class="text-[11px] font-bold fgr-link">新視窗開啟完整報表 ↗</a>` : ""}
+      </div>
+      <select id="selInspectorReport" class="fgr-select w-full text-[11px] py-1">
+        ${repOptions}
+      </select>
+      ${previewHtml}
+    </div>
+
     ${rec.note ? `<div class="text-[11px] fgr-muted leading-relaxed pt-1 border-t fgr-border-soft"><strong>實登 / 格局備註：</strong>${escapeHtml(rec.note)}</div>` : ""}
   `;
+
+  // Bind manual report dropdown change
+  const selRep = document.getElementById("selInspectorReport");
+  if (selRep) {
+    selRep.addEventListener("change", (e) => {
+      const val = e.target.value;
+      rawRec.manualReportId = val ? parseInt(val, 10) : null;
+      autoMatchReports();
+      refreshAll();
+    });
+  }
+
+  // Bind quick upload button if present
+  const quickBtn = document.getElementById("btnQuickUploadReport");
+  if (quickBtn) {
+    quickBtn.addEventListener("click", () => {
+      document.getElementById("reportFileInput").click();
+    });
+  }
 }
 
 function renderPMTable(comp) {
@@ -1161,10 +1560,13 @@ function renderPMTable(comp) {
   tbody.innerHTML = rows.map(r => {
     const qm = QUADRANT_META[r.quadrant];
     const selCls = r.id === state.selectedUnitId ? "is-selected" : "";
+    const hasRepBadge = r.matchedReportId !== null
+      ? `<span class="ml-1 text-[10px] px-1 py-0.2 rounded bg-[#EDF1D6] border border-[#9DC08B] fgr-title" title="已連動檢核報表，點擊檢視平面圖">📄報表</span>`
+      : "";
     return `
       <tr class="cursor-pointer ${selCls}" data-id="${r.id}">
         <td class="px-3 py-2">
-          <div class="font-bold fgr-title">${escapeHtml(r.project)}</div>
+          <div class="font-bold fgr-title">${escapeHtml(r.project)}${hasRepBadge}</div>
           <div class="text-[11px] fgr-muted">${escapeHtml(r.unit)}</div>
         </td>
         <td class="px-3 py-2 font-semibold">${escapeHtml(r.room)}</td>
@@ -1202,10 +1604,12 @@ function selectUnit(id) {
 function refreshAll() {
   const comp = computeAnalysis();
   state.lastComputed = comp;
+  renderRegionBadges();
   renderProjectTags();
+  renderReportTags();
   renderFilterChips();
   renderAudit(comp);
-  renderKPIs(comp);
+  renderKPIsAndSupply(comp);
   renderMatrixChart(comp);
   renderPMTable(comp);
   const currentSel = comp.allPlotted.find(r => r.id === state.selectedUnitId) || null;
@@ -1213,7 +1617,7 @@ function refreshAll() {
 }
 
 // ---------------------------------------------------------
-// 8. 檔案匯入 / 匯出（.xlsx / .csv / PNG / 範本）
+// 9. 檔案匯入 / 匯出（.xlsx / .csv / PNG / 範本）
 // ---------------------------------------------------------
 function handleFiles(fileList) {
   const files = Array.from(fileList || []);
@@ -1268,8 +1672,10 @@ function downloadTemplate(format) {
 
 function exportMatrixPng() {
   if (!state.chartInstance) return;
+  const regionTag = [state.regionCity, state.regionDistrict.trim(), state.regionCircle.trim()].filter(Boolean).join("_");
+  const prefix = regionTag ? `2026_FGR_${regionTag}_矩陣圖` : "2026_FGR_區域房型競爭力矩陣";
   const link = document.createElement("a");
-  link.download = `2026_FGR_區域房型競爭力矩陣_${new Date().toISOString().slice(0, 10)}.png`;
+  link.download = `${prefix}_${new Date().toISOString().slice(0, 10)}.png`;
   link.href = state.chartInstance.toBase64Image("image/png", 1.0);
   link.click();
 }
@@ -1279,28 +1685,50 @@ function exportPMXlsx() {
     alert("目前沒有可匯出的有效診斷資料。");
     return;
   }
-  const rows = state.lastComputed.allPlotted.map(r => ({
+  const comp = state.lastComputed;
+  const regionText = getRegionSummaryText() || "未指定";
+
+  // Sheet 1: Cross-Project PM Diagnosis Table
+  const rows = comp.allPlotted.map(r => ({
+    "研究區域": regionText,
     "建案名稱": r.project,
     "戶型": r.unit,
     "實質房型": r.room,
+    "房型群組": r.roomGroup,
     "純建物坪數": r.areaMid ? Number(r.areaMid.toFixed(2)) : r.areaRaw,
     "純單價(萬/坪)": r.unitPrice || "",
     "純房屋總價(萬)": r.pureTotalMid ? Math.round(r.pureTotalMid) : "",
     "房型分數(實得/及格)": `${r.actualScore.toFixed(1)} / ${r.passScore.toFixed(1)}`,
-    "及格基準達成率(%)": Number(r.achieveRate.toFixed(1)),
+    "房分達成率(%)": Number(r.achieveRate.toFixed(1)),
     "去化速度(%/月)": Number(r.speed.toFixed(2)),
     "實質月銷速(戶/月)": Number(r.monthlyUnits.toFixed(2)),
     "矩陣象限": QUADRANT_META[r.quadrant].name,
     "PM 決策與銷售對策建議": QUADRANT_META[r.quadrant].advice
   }));
-  const ws = XLSX.utils.json_to_sheet(rows);
+  const ws1 = XLSX.utils.json_to_sheet(rows);
+
+  // Sheet 2: Regional Room Supply Structure Summary
+  const supplyRows = comp.supplyList.map(s => ({
+    "研究區域": regionText,
+    "房型群組": s.roomGroup,
+    "區域供給總戶數(戶)": s.supplyUnits,
+    "供給占比(%)": Number(s.sharePct.toFixed(1)),
+    "已售戶數(戶)": s.soldUnits,
+    "餘屋戶數(戶)": s.unsoldUnits,
+    "整體去化率(%)": Number(s.clearRatePct.toFixed(1)),
+    "包含戶型種數": s.unitTypeCount,
+    "有效上圖戶型數": s.plottedCount
+  }));
+  const ws2 = XLSX.utils.json_to_sheet(supplyRows);
+
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "跨案PM診斷總表");
+  XLSX.utils.book_append_sheet(wb, ws1, "跨案PM診斷總表");
+  XLSX.utils.book_append_sheet(wb, ws2, "區域房型供給統計");
   XLSX.writeFile(wb, `2026_FGR_跨案PM決策診斷總表_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
 // ---------------------------------------------------------
-// 9. 工具輔助函式
+// 10. 工具輔助函式
 // ---------------------------------------------------------
 function escapeHtml(str) {
   return String(str ?? "")
@@ -1320,7 +1748,7 @@ function hexToRgba(hex, alpha) {
 }
 
 // ---------------------------------------------------------
-// 10. 事件綁定與雙保險啟動（相容 CodePen 與 GitHub Pages）
+// 11. 事件綁定與雙保險啟動（相容 CodePen 與 GitHub Pages）
 // ---------------------------------------------------------
 function initApp() {
   // Header toolbar
@@ -1328,7 +1756,7 @@ function initApp() {
   document.getElementById("btnTplCsv").addEventListener("click", () => downloadTemplate("csv"));
   document.getElementById("btnPrintPdf").addEventListener("click", () => window.print());
 
-  // Dropzone & file input
+  // Analysis table dropzone & file input
   const dropZone = document.getElementById("dropZone");
   const fileInput = document.getElementById("fileInput");
   dropZone.addEventListener("click", () => fileInput.click());
@@ -1341,14 +1769,28 @@ function initApp() {
     handleFiles(e.dataTransfer.files);
   });
 
-  // Clear all
+  // Check report PDF/image dropzone & file input
+  const reportDropZone = document.getElementById("reportDropZone");
+  const reportFileInput = document.getElementById("reportFileInput");
+  reportDropZone.addEventListener("click", () => reportFileInput.click());
+  reportFileInput.addEventListener("change", (e) => { handleReportFiles(e.target.files); e.target.value = ""; });
+  reportDropZone.addEventListener("dragover", (e) => { e.preventDefault(); reportDropZone.classList.add("is-dragover"); });
+  reportDropZone.addEventListener("dragleave", () => reportDropZone.classList.remove("is-dragover"));
+  reportDropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    reportDropZone.classList.remove("is-dragover");
+    handleReportFiles(e.dataTransfer.files);
+  });
+
+  document.getElementById("btnClearReports").addEventListener("click", clearAllReportFiles);
+
+  // Clear all data & reports
   document.getElementById("btnClearAll").addEventListener("click", () => {
-    if (!state.rawRows.length) return;
     state.rawRows = [];
     state.selectedRooms.clear();
     state.selectedProjects.clear();
     state.selectedUnitId = null;
-    refreshAll();
+    clearAllReportFiles();
   });
 
   // Audit drawer toggle
@@ -1356,6 +1798,30 @@ function initApp() {
     const drawer = document.getElementById("auditDrawer");
     const isHidden = drawer.classList.toggle("hidden");
     e.target.textContent = isHidden ? "展開資料稽核與編修明細 ▾" : "收合資料稽核與編修明細 ▴";
+  });
+
+  // Region scope inputs (4 fields)
+  document.getElementById("selRegionCity").addEventListener("change", (e) => {
+    state.regionCity = e.target.value;
+    const mappedLimit = CITY_LIMIT_MAP[state.regionCity] || 4000;
+    state.cityLimit = mappedLimit;
+    document.getElementById("selCityLimit").value = String(mappedLimit);
+    refreshAll();
+  });
+  document.getElementById("iptRegionDistrict").addEventListener("input", (e) => {
+    state.regionDistrict = e.target.value;
+    renderRegionBadges();
+    if (state.chartInstance) state.chartInstance.update("none");
+  });
+  document.getElementById("iptRegionCircle").addEventListener("input", (e) => {
+    state.regionCircle = e.target.value;
+    renderRegionBadges();
+    if (state.chartInstance) state.chartInstance.update("none");
+  });
+  document.getElementById("iptRegionDate").addEventListener("input", (e) => {
+    state.regionDate = e.target.value;
+    renderRegionBadges();
+    if (state.chartInstance) state.chartInstance.update("none");
   });
 
   // Stage 1 controls
@@ -1451,7 +1917,8 @@ function initApp() {
     const txt = document.getElementById("txtPasteData").value.trim();
     const defProj = document.getElementById("iptPasteProject").value.trim() || "貼上建案";
     if (!txt) { alert("請先貼上表格內容。"); return; }
-    const rows2d = txt.split(/\r?\n/).map(line => line.split("\t"));
+    const rows2d = txt.split(/?
+/).map(line => line.split("	"));
     const added = ingestTableMatrix(rows2d, defProj);
     if (added > 0) {
       document.getElementById("txtPasteData").value = "";
@@ -1491,11 +1958,12 @@ function initApp() {
     state.rawRows.push(rec);
     state.selectedRooms.add(rec.roomGroup);
     state.selectedProjects.add(rec.project);
+    autoMatchReports();
     manualModal.classList.add("hidden");
     refreshAll();
   });
 
-  // Initialize clean empty workspace ready for user uploads
+  // Initialize clean empty workspace
   refreshAll();
 }
 
