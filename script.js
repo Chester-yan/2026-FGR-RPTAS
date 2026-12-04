@@ -18,7 +18,7 @@ const QUADRANT_META = {
     color: "#10B981",
     bg: "rgba(16, 185, 129, 0.08)",
     badgeClass: "bg-emerald-100 text-emerald-800 border border-emerald-300",
-    advice: "產品力與總價帶精準命中剛需甜蜜點。可作為同區新案排圖原型，定價具備 5%~10% 工學溢價測試空間。"
+    advice: "產品力與總價帶精準命中剛需甜蜜點。可作為同區新案產品規畫參考，定價具備 5%~10% 工學溢價測試空間。"
   },
   Q2: {
     name: "第二象限：價格抗性區",
@@ -34,7 +34,7 @@ const QUADRANT_META = {
     color: "#EF4444",
     bg: "rgba(239, 68, 68, 0.08)",
     badgeClass: "bg-rose-100 text-rose-800 border border-rose-300",
-    advice: "空間未達動態及格線且去化遲緩（常見暗廳、衛浴或臥室觸發 not ok 歸零）。前端排圖應直接退件重劃，既有庫存需搭配實質讓利。"
+    advice: "空間未達動態及格線且去化遲緩（常見暗廳、衛浴或臥室觸發分數歸零）。產品定位階段應直接退件重劃，既有庫存需搭配實質讓利。"
   },
   Q4: {
     name: "第四象限：總價破盤區",
