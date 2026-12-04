@@ -239,7 +239,7 @@ function extractShortUnitCode(unitStr, floorStr) {
 // 3. 嚴格表頭優先序對應（先鎖定備註欄避免欄位覆蓋）
 // ---------------------------------------------------------
 function mapHeadersStrict(headers) {
-  const norm = headers.map(h => String(h || "").replace(/[\s]+/g, ""));
+  const norm = headers.map(h => String(h || "").replace(/[\r\n\s]+/g, ""));
   const used = new Set();
   const findCol = (patterns) => {
     for (const pat of patterns) {
