@@ -45,8 +45,8 @@
         <div class="flex items-center gap-2">
           <span class="fgr-step-num">1</span>
           <div>
-            <h2 class="text-sm sm:text-base font-bold fgr-title">多建案《各房型分析表》匯入與資料管理</h2>
-            <p class="text-xs fgr-muted">支援同時匯入多個 .xlsx / .xls / .csv 檔案；自動跳過全案總計列、還原 Excel 日期化戶數與小數去化速度</p>
+            <h2 class="text-sm sm:text-base font-bold fgr-title">建案《各房型分析表》匯入</h2>
+            <p class="text-xs fgr-muted">支援同時匯入多個 .xlsx / .xls / .csv 檔案</p>
           </div>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
@@ -108,7 +108,7 @@
                 <th class="px-2.5 py-2">房型</th>
                 <th class="px-2.5 py-2">純總價(萬)</th>
                 <th class="px-2.5 py-2">房型分數(實得/及格)</th>
-                <th class="px-2.5 py-2">達成率</th>
+                <th class="px-2.5 py-2">房分達成率</th>
                 <th class="px-2.5 py-2">去化速度(%/月)</th>
                 <th class="px-2.5 py-2">稽核說明</th>
                 <th class="px-2.5 py-2 text-center">操作</th>
@@ -266,7 +266,7 @@
         <div class="fgr-kpi-sub" id="kpiXBenchSub">有效樣本數：0 筆</div>
       </div>
       <div class="fgr-kpi-card">
-        <div class="fgr-kpi-label">平均及格基準達成率 (Y 軸)</div>
+        <div class="fgr-kpi-label">房分平均及格達成率 (Y 軸)</div>
         <div class="fgr-kpi-value" id="kpiAvgAchieve">—</div>
         <div class="fgr-kpi-sub" id="kpiPassRatio">達標 (≥100%)：0 / 0 筆</div>
       </div>
@@ -325,22 +325,22 @@
             <div class="fgr-q-tile border-l-4 border-emerald-500 bg-emerald-50/60">
               <div class="font-bold text-emerald-800">第一象限：標竿熱銷</div>
               <div class="text-lg font-extrabold text-emerald-700 mt-0.5"><span id="q1Count">0</span> <span class="text-xs font-normal">戶型</span></div>
-              <div class="text-[11px] text-emerald-700/80">達成率 ≥100% 且快於基準</div>
+              <div class="text-[11px] text-emerald-700/80">房分達成率 ≥100% 且快於基準</div>
             </div>
             <div class="fgr-q-tile border-l-4 border-blue-500 bg-blue-50/60">
               <div class="font-bold text-blue-800">第二象限：價格抗性</div>
               <div class="text-lg font-extrabold text-blue-700 mt-0.5"><span id="q2Count">0</span> <span class="text-xs font-normal">戶型</span></div>
-              <div class="text-[11px] text-blue-700/80">達成率 ≥100% 但慢於基準</div>
+              <div class="text-[11px] text-blue-700/80">房分達成率 ≥100% 但慢於基準</div>
             </div>
             <div class="fgr-q-tile border-l-4 border-amber-500 bg-amber-50/60">
               <div class="font-bold text-amber-800">第四象限：總價破盤</div>
               <div class="text-lg font-extrabold text-amber-700 mt-0.5"><span id="q4Count">0</span> <span class="text-xs font-normal">戶型</span></div>
-              <div class="text-[11px] text-amber-700/80">達成率 &lt;100% 但快於基準</div>
+              <div class="text-[11px] text-amber-700/80">房分達成率 &lt;100% 但快於基準</div>
             </div>
             <div class="fgr-q-tile border-l-4 border-rose-500 bg-rose-50/60">
               <div class="font-bold text-rose-800">第三象限：結構硬傷</div>
               <div class="text-lg font-extrabold text-rose-700 mt-0.5"><span id="q3Count">0</span> <span class="text-xs font-normal">戶型</span></div>
-              <div class="text-[11px] text-rose-700/80">達成率 &lt;100% 且慢於基準</div>
+              <div class="text-[11px] text-rose-700/80">房分達成率 &lt;100% 且慢於基準</div>
             </div>
           </div>
         </div>
@@ -348,7 +348,7 @@
         <!-- Unit Inspector Panel -->
         <div class="fgr-card p-4 flex-1 flex flex-col">
           <div class="flex items-center justify-between mb-2 pb-2 border-b fgr-border-soft">
-            <h3 class="text-xs sm:text-sm font-bold fgr-title">單戶競爭力檢視與 PM 對策</h3>
+            <h3 class="text-xs sm:text-sm font-bold fgr-title">單戶房型競爭力檢視</h3>
             <span class="text-[11px] fgr-muted">點擊矩陣氣泡或總表列檢視</span>
           </div>
           <div id="unitInspector" class="text-xs space-y-2.5 flex-1">
@@ -367,8 +367,8 @@
     <section class="fgr-card p-4 sm:p-5">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
         <div>
-          <h2 class="text-sm sm:text-base font-bold fgr-title">第六階段：跨案 PM 決策診斷總表（標準 10 欄）</h2>
-          <p class="text-xs fgr-muted">依 2026 FGR 修訂版第六階段輸出規範對齊；點擊表頭可排序，點擊資料列同步檢視單戶診斷</p>
+          <h2 class="text-sm sm:text-base font-bold fgr-title">第六階段：跨案 PM 決策診斷總表 </h2>
+          <p class="text-xs fgr-muted">依 2026 FGR 修訂版第六階段輸出規範對齊；點擊表頭可排序，點擊資料列同步檢視單戶房型競爭力</p>
         </div>
         <div class="flex items-center gap-2 flex-wrap no-print">
           <select id="selQuadFilter" class="fgr-select text-xs">
@@ -391,11 +391,11 @@
               <th class="px-3 py-2.5 cursor-pointer text-right" data-sort="areaMid">純建物坪數 ⇅</th>
               <th class="px-3 py-2.5 cursor-pointer text-right" data-sort="unitPrice">純單價(萬/坪) ⇅</th>
               <th class="px-3 py-2.5 cursor-pointer text-right" data-sort="pureTotalMid">純房屋總價(萬) ⇅</th>
-              <th class="px-3 py-2.5 cursor-pointer text-center" data-sort="actualScore">分數(實得/及格) ⇅</th>
-              <th class="px-3 py-2.5 cursor-pointer text-right" data-sort="achieveRate">及格達成率 ⇅</th>
+              <th class="px-3 py-2.5 cursor-pointer text-center" data-sort="actualScore">房分(實得/及格) ⇅</th>
+              <th class="px-3 py-2.5 cursor-pointer text-right" data-sort="achieveRate">房分達成率 ⇅</th>
               <th class="px-3 py-2.5 cursor-pointer text-right" data-sort="speed">去化動能 ⇅</th>
               <th class="px-3 py-2.5 cursor-pointer text-center" data-sort="quadrant">矩陣象限 ⇅</th>
-              <th class="px-3 py-2.5">PM 實務決策與業務對策</th>
+              <th class="px-3 py-2.5">PM 決策與銷售對策建議</th>
             </tr>
           </thead>
           <tbody id="pmTableBody"></tbody>
