@@ -998,7 +998,7 @@ const fgrMatrixPlugin = {
       }
       for (const b of boxes) {
         b.x = Math.max(left + 2, Math.min(b.x, right - b.w - 2));
-        b.y = Math.max(top + 22, Math.min(b.y, bottom - h - 22));
+        b.y = Math.max(top + 22, Math.min(b.y, bottom - b.h - 22));
       }
     }
 
@@ -1019,7 +1019,7 @@ const fgrMatrixPlugin = {
       ctx.strokeStyle = "rgba(157, 192, 139, 0.85)";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(b.x, b.y, b.w, b.h, 4);
+      if (ctx.roundRect) { ctx.roundRect(b.x, b.y, b.w, b.h, 4); } else { ctx.rect(b.x, b.y, b.w, b.h); }
       ctx.fill();
       ctx.stroke();
 
@@ -1268,7 +1268,7 @@ function renderKPIsAndSupply(comp) {
       <div class="fgr-supply-card ${isSelected ? "" : "is-filtered-out"}" data-supply-room="${escapeHtml(item.roomGroup)}" title="點擊切換「${escapeHtml(item.roomGroup)}」篩選">
         <div class="flex items-center justify-between">
           <span class="text-xs font-extrabold fgr-title">${escapeHtml(item.roomGroup)}</span>
-          <span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-white border border-[#9DC08B] fgr-title">${item.sharePct.toFixed(1)}%</span>
+          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white border border-[#9DC08B] fgr-title">${item.sharePct.toFixed(1)}%</span>
         </div>
         <div class="text-base font-extrabold fgr-title mt-1">${item.supplyUnits.toLocaleString()} <span class="text-[11px] font-normal fgr-muted">戶</span></div>
         <div class="text-[10px] fgr-muted mt-0.5">已售 ${item.soldUnits} / 餘 ${item.unsoldUnits} 戶 (${item.clearRatePct.toFixed(0)}%)</div>
@@ -1560,7 +1560,7 @@ function renderPMTable(comp) {
     const qm = QUADRANT_META[r.quadrant];
     const selCls = r.id === state.selectedUnitId ? "is-selected" : "";
     const hasRepBadge = r.matchedReportId !== null
-      ? `<span class="ml-1 text-[10px] px-1 py-0.2 rounded bg-[#EDF1D6] border border-[#9DC08B] fgr-title" title="已連動檢核報表，點擊檢視平面圖">📄報表</span>`
+      ? `<span class="ml-1 text-[10px] px-1 py-0.5 rounded bg-[#EDF1D6] border border-[#9DC08B] fgr-title" title="已連動檢核報表，點擊檢視平面圖">📄報表</span>`
       : "";
     return `
       <tr class="cursor-pointer ${selCls}" data-id="${r.id}">
@@ -1916,7 +1916,7 @@ function initApp() {
     const txt = document.getElementById("txtPasteData").value.trim();
     const defProj = document.getElementById("iptPasteProject").value.trim() || "貼上建案";
     if (!txt) { alert("請先貼上表格內容。"); return; }
-    const rows2d = txt.split(/?/).map(line => line.split("	"));
+    const rows2d = txt.split(/\r?\n/).map(line => line.split("\t"));
     const added = ingestTableMatrix(rows2d, defProj);
     if (added > 0) {
       document.getElementById("txtPasteData").value = "";
