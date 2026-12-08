@@ -88,10 +88,19 @@ const state = {
   selectedUnitId: null,
   chartInstance: null,
   lastComputed: null,
-  // In-memory Blob URLs for check reports (.pdf / images)
+  // In-memory Blob URLs or Cloud Drive links for check reports (.pdf / images)
   reportFiles: [],
-  nextReportId: 1
+  nextReportId: 1,
+  // Cloud Snapshot & View Mode state
+  currentSnapshotId: null,
+  currentSnapshotTitle: "",
+  currentSnapshotSavedAt: "",
+  isViewMode: false
 };
+
+// 可選：若您希望分享網址更精簡，可於部署完成後將個人 GAS Web App 網址貼於此處（管理密碼絕勿填寫於此）
+const DEFAULT_CLOUD_API_URL = "";
+const CLOUD_CFG_STORAGE_KEY = "fgr_rptas_cloud_cfg_v4";
 
 // ---------------------------------------------------------
 // 2. 區域標示格式化與數值清洗工具
@@ -526,7 +535,7 @@ function handleReportFiles(fileList) {
     // Replace existing report with exact same filename if re-uploaded
     const existingIdx = state.reportFiles.findIndex(r => r.name === file.name);
     if (existingIdx !== -1) {
-      URL.revokeObjectURL(state.reportFiles[existingIdx].blobUrl);
+      if (state.reportFiles[existingIdx].blobUrl) URL.revokeObjectURL(state.reportFiles[existingIdx].blobUrl);
       state.reportFiles.splice(existingIdx, 1);
     }
 
@@ -534,8 +543,14 @@ function handleReportFiles(fileList) {
       id: state.nextReportId++,
       name: file.name,
       isPdf,
+      mimeType: file.type || (isPdf ? "application/pdf" : "image/png"),
+      sizeBytes: file.size,
       sizeMB: (file.size / (1024 * 1024)).toFixed(2),
       blobUrl: URL.createObjectURL(file),
+      rawFile: file,
+      driveFileId: null,
+      previewUrl: null,
+      viewUrl: null,
       matchedCount: 0
     });
   });
@@ -544,7 +559,7 @@ function handleReportFiles(fileList) {
 }
 
 function clearAllReportFiles() {
-  state.reportFiles.forEach(r => URL.revokeObjectURL(r.blobUrl));
+  state.reportFiles.forEach(r => { if (r.blobUrl) URL.revokeObjectURL(r.blobUrl); });
   state.reportFiles = [];
   state.rawRows.forEach(rec => {
     rec.matchedReportId = null;
@@ -579,7 +594,7 @@ function renderReportTags() {
       const id = parseInt(btn.dataset.repId, 10);
       const idx = state.reportFiles.findIndex(x => x.id === id);
       if (idx !== -1) {
-        URL.revokeObjectURL(state.reportFiles[idx].blobUrl);
+        if (state.reportFiles[idx].blobUrl) URL.revokeObjectURL(state.reportFiles[idx].blobUrl);
         state.reportFiles.splice(idx, 1);
         autoMatchReports();
         refreshAll();
@@ -1434,18 +1449,28 @@ function renderInspector(rec) {
     )
   ].join("");
 
+  const openFullUrl = matchedRep ? (matchedRep.blobUrl || matchedRep.viewUrl || matchedRep.previewUrl || "#") : "#";
   let previewHtml = "";
   if (matchedRep) {
-    if (matchedRep.isPdf) {
+    if (matchedRep.blobUrl) {
+      if (matchedRep.isPdf) {
+        previewHtml = `
+          <div class="mt-2 rounded-lg overflow-hidden border border-[#9DC08B] bg-white">
+            <iframe src="${matchedRep.blobUrl}#toolbar=0&navpanes=0&view=FitH" class="w-full h-[380px]" title="${escapeHtml(matchedRep.name)}"></iframe>
+          </div>
+        `;
+      } else {
+        previewHtml = `
+          <div class="mt-2 rounded-lg overflow-hidden border border-[#9DC08B] bg-white p-1">
+            <img src="${matchedRep.blobUrl}" alt="${escapeHtml(matchedRep.name)}" class="w-full max-h-[380px] object-contain mx-auto" />
+          </div>
+        `;
+      }
+    } else if (matchedRep.previewUrl) {
+      // Cloud Google Drive /preview iframe works reliably for both PDF and images
       previewHtml = `
         <div class="mt-2 rounded-lg overflow-hidden border border-[#9DC08B] bg-white">
-          <iframe src="${matchedRep.blobUrl}#toolbar=0&navpanes=0&view=FitH" class="w-full h-[360px]" title="${escapeHtml(matchedRep.name)}"></iframe>
-        </div>
-      `;
-    } else {
-      previewHtml = `
-        <div class="mt-2 rounded-lg overflow-hidden border border-[#9DC08B] bg-white p-1">
-          <img src="${matchedRep.blobUrl}" alt="${escapeHtml(matchedRep.name)}" class="w-full max-h-[360px] object-contain mx-auto" />
+          <iframe src="${escapeHtml(matchedRep.previewUrl)}" class="w-full h-[380px]" allow="autoplay" title="${escapeHtml(matchedRep.name)}"></iframe>
         </div>
       `;
     }
@@ -1453,7 +1478,7 @@ function renderInspector(rec) {
     previewHtml = `
       <div class="mt-2 rounded-lg p-3 bg-[#F7F9EE] border border-dashed border-[#9DC08B] text-center space-y-1.5">
         <div class="text-[11px] fgr-muted">尚無對應之《房型檢核報表》PDF 或家配圖</div>
-        <button type="button" id="btnQuickUploadReport" class="fgr-btn-secondary text-[11px] py-1 px-2.5">+ 匯入檢核報表 PDF / 圖檔</button>
+        ${state.isViewMode ? "" : `<button type="button" id="btnQuickUploadReport" class="fgr-btn-secondary text-[11px] py-1 px-2.5">+ 匯入檢核報表 PDF / 圖檔</button>`}
       </div>
     `;
   }
@@ -1499,9 +1524,9 @@ function renderInspector(rec) {
     <div class="pt-1.5 border-t fgr-border-soft">
       <div class="flex items-center justify-between gap-2 mb-1">
         <span class="text-[11px] font-bold fgr-title">《房型檢核報表》/ 平面圖連動預覽</span>
-        ${matchedRep ? `<a href="${matchedRep.blobUrl}" target="_blank" rel="noopener" class="text-[11px] font-bold fgr-link">新視窗開啟完整報表 ↗</a>` : ""}
+        ${matchedRep ? `<a href="${escapeHtml(openFullUrl)}" target="_blank" rel="noopener" class="text-[11px] font-bold fgr-link">新視窗開啟完整報表 ↗</a>` : ""}
       </div>
-      <select id="selInspectorReport" class="fgr-select w-full text-[11px] py-1">
+      <select id="selInspectorReport" class="fgr-select w-full text-[11px] py-1 ${state.isViewMode ? "hidden" : ""}">
         ${repOptions}
       </select>
       ${previewHtml}
@@ -1747,6 +1772,501 @@ function hexToRgba(hex, alpha) {
 }
 
 // ---------------------------------------------------------
+// 10.5 個人 Google Drive 雲端儲存、分享網址與總監唯讀簡報模式
+// ---------------------------------------------------------
+function loadLocalCloudConfig() {
+  try {
+    const raw = localStorage.getItem(CLOUD_CFG_STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) { /* ignore */ }
+  return { apiUrl: DEFAULT_CLOUD_API_URL || "", apiKey: "" };
+}
+
+function saveLocalCloudConfig(apiUrl, apiKey) {
+  try {
+    localStorage.setItem(CLOUD_CFG_STORAGE_KEY, JSON.stringify({
+      apiUrl: String(apiUrl || "").trim(),
+      apiKey: String(apiKey || "").trim()
+    }));
+  } catch (e) { /* ignore */ }
+}
+
+function extractGasDeploymentId(apiUrl) {
+  const m = String(apiUrl || "").trim().match(/\/macros\/s\/([A-Za-z0-9_\-]+)\/exec/i);
+  return m ? m[1] : "";
+}
+
+function buildGasUrlFromDeploymentId(depId) {
+  const clean = String(depId || "").trim();
+  if (!clean || !/^[A-Za-z0-9_\-]+$/.test(clean)) return "";
+  return `https://script.google.com/macros/s/${clean}/exec`;
+}
+
+function buildShareUrls(snapshotId, apiUrl) {
+  const baseUrl = window.location.origin + window.location.pathname;
+  const depId = extractGasDeploymentId(apiUrl);
+  const useDefault = DEFAULT_CLOUD_API_URL && apiUrl.trim() === DEFAULT_CLOUD_API_URL.trim();
+  const epParam = (!useDefault && depId) ? `&ep=${encodeURIComponent(depId)}` : "";
+  return {
+    viewUrl: `${baseUrl}?share=${encodeURIComponent(snapshotId)}${epParam}&mode=view`,
+    editUrl: `${baseUrl}?share=${encodeURIComponent(snapshotId)}${epParam}`
+  };
+}
+
+async function callCloudGet(apiUrl, queryObj) {
+  const url = new URL(apiUrl);
+  Object.keys(queryObj || {}).forEach(k => url.searchParams.set(k, queryObj[k]));
+  const resp = await fetch(url.toString(), { method: "GET", redirect: "follow" });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const data = await resp.json();
+  if (!data || data.ok === false) {
+    throw new Error(data && data.error ? data.error : "雲端回傳未知錯誤");
+  }
+  return data;
+}
+
+async function callCloudPost(apiUrl, payload) {
+  // 使用 text/plain 避免觸發瀏覽器 CORS OPTIONS preflight（Google Apps Script 規定）
+  const resp = await fetch(apiUrl, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload),
+    redirect: "follow"
+  });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const data = await resp.json();
+  if (!data || data.ok === false) {
+    throw new Error(data && data.error ? data.error : "雲端寫入回傳未知錯誤");
+  }
+  return data;
+}
+
+function readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || "");
+      const commaIdx = res.indexOf(",");
+      resolve(commaIdx !== -1 ? res.slice(commaIdx + 1) : res);
+    };
+    reader.onerror = () => reject(new Error(`無法讀取檔案：${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
+function setCloudProgress(pct, text) {
+  const wrap = document.getElementById("cloudProgressWrap");
+  const bar = document.getElementById("cloudProgressBar");
+  const txt = document.getElementById("cloudProgressText");
+  const pctEl = document.getElementById("cloudProgressPct");
+  wrap.classList.remove("hidden");
+  bar.style.width = `${Math.max(0, Math.min(100, Math.round(pct)))}%`;
+  txt.textContent = text;
+  pctEl.textContent = `${Math.round(pct)}%`;
+}
+
+function openCloudSaveModal() {
+  if (!state.rawRows.length) {
+    alert("請先匯入至少一份《各房型分析表》後，再執行雲端儲存與分享。");
+    return;
+  }
+  const cfg = loadLocalCloudConfig();
+  document.getElementById("iptCloudApiUrl").value = cfg.apiUrl || "";
+  document.getElementById("iptCloudApiKey").value = cfg.apiKey || "";
+
+  const regionTxt = getRegionSummaryText();
+  const defaultTitle = state.currentSnapshotTitle
+    || (regionTxt ? `${regionTxt} 區域房型競爭力分析` : `區域房型競爭力分析 (${new Date().toISOString().slice(0, 10)})`);
+  document.getElementById("iptCloudTitle").value = defaultTitle;
+
+  const totalMB = state.reportFiles.reduce((acc, r) => acc + parseFloat(r.sizeMB || 0), 0);
+  const newUploads = state.reportFiles.filter(r => !r.driveFileId && r.rawFile).length;
+  document.getElementById("cloudUploadSummary").textContent =
+    `目前待儲存：${state.rawRows.length} 筆戶型資料、${state.reportFiles.length} 份檢核報表（約 ${totalMB.toFixed(1)} MB，其中 ${newUploads} 份為新檔需上傳）`;
+
+  document.getElementById("cloudProgressWrap").classList.add("hidden");
+  document.getElementById("cloudShareResult").classList.add("hidden");
+  document.getElementById("cloudTestStatus").classList.add("hidden");
+  document.getElementById("cloudSaveModal").classList.remove("hidden");
+}
+
+async function testCloudConnection() {
+  const apiUrl = document.getElementById("iptCloudApiUrl").value.trim();
+  const apiKey = document.getElementById("iptCloudApiKey").value.trim();
+  const statusEl = document.getElementById("cloudTestStatus");
+  statusEl.classList.remove("hidden", "text-emerald-700", "text-rose-700");
+
+  if (!apiUrl || !apiUrl.includes("/exec")) {
+    statusEl.classList.add("text-rose-700");
+    statusEl.textContent = "❌ 請輸入正確的 Google Apps Script Web App 網址（應以 /exec 結尾）。";
+    return;
+  }
+  statusEl.textContent = "⏳ 正在測試 Google Apps Script 連線與管理密碼...";
+  try {
+    saveLocalCloudConfig(apiUrl, apiKey);
+    const pingRes = await callCloudGet(apiUrl, { action: "ping" });
+    if (apiKey) {
+      await callCloudGet(apiUrl, { action: "list", key: apiKey });
+      statusEl.classList.add("text-emerald-700");
+      statusEl.textContent = `✅ 連線與管理密碼驗證通過！（${pingRes.message || "OK"}）`;
+    } else {
+      statusEl.classList.add("text-emerald-700");
+      statusEl.textContent = `✅ 後端連線正常，請記得填入管理密碼才能儲存快照。`;
+    }
+  } catch (err) {
+    statusEl.classList.add("text-rose-700");
+    statusEl.textContent = `❌ 連線或驗證失敗：${err.message}`;
+  }
+}
+
+async function executeCloudSave() {
+  const title = document.getElementById("iptCloudTitle").value.trim();
+  const apiUrl = document.getElementById("iptCloudApiUrl").value.trim();
+  const apiKey = document.getElementById("iptCloudApiKey").value.trim();
+  const includeReports = document.getElementById("chkUploadReports").checked;
+
+  if (!title) { alert("請填寫快照名稱。"); return; }
+  if (!apiUrl || !apiUrl.includes("/exec")) { alert("請填寫正確的 Google Apps Script Web App 部署網址（.../exec）。"); return; }
+  if (!apiKey) { alert("請填寫管理密碼（與 Code.gs 的 ADMIN_KEY 一致）。"); return; }
+
+  saveLocalCloudConfig(apiUrl, apiKey);
+
+  const btn = document.getElementById("btnConfirmCloudSave");
+  btn.disabled = true;
+  btn.textContent = "儲存中，請勿關閉視窗...";
+  document.getElementById("cloudShareResult").classList.add("hidden");
+
+  try {
+    // Step 1: Init snapshot folder
+    setCloudProgress(5, "步驟 1/3：建立個人 Google Drive 快照資料夾...");
+    const initRes = await callCloudPost(apiUrl, {
+      action: "initSnapshot",
+      apiKey,
+      snapshotId: state.currentSnapshotId || "",
+      title
+    });
+    const snapshotId = initRes.snapshotId;
+    const folderId = initRes.folderId;
+
+    // Step 2: Sequentially upload PDF / Image reports that are not yet in Drive
+    const reportsToSave = [];
+    if (includeReports && state.reportFiles.length > 0) {
+      const total = state.reportFiles.length;
+      for (let i = 0; i < total; i++) {
+        const rep = state.reportFiles[i];
+        const pct = 10 + ((i + 1) / total) * 75;
+        if (rep.driveFileId && rep.previewUrl) {
+          setCloudProgress(pct, `步驟 2/3：略過已存於雲端之報表 (${i + 1}/${total})：${rep.name}`);
+        } else if (rep.rawFile) {
+          if (rep.rawFile.size > 25 * 1024 * 1024) {
+            throw new Error(`檔案「${rep.name}」超過單檔 25 MB 上限，請壓縮後再上傳。`);
+          }
+          setCloudProgress(pct, `步驟 2/3：正在上傳檢核報表 (${i + 1}/${total})：${rep.name}`);
+          const b64 = await readFileAsBase64(rep.rawFile);
+          const upRes = await callCloudPost(apiUrl, {
+            action: "uploadFile",
+            apiKey,
+            folderId,
+            fileName: rep.name,
+            mimeType: rep.mimeType || (rep.isPdf ? "application/pdf" : "image/png"),
+            base64Data: b64
+          });
+          rep.driveFileId = upRes.fileId;
+          rep.previewUrl = upRes.previewUrl;
+          rep.viewUrl = upRes.viewUrl;
+        }
+        if (rep.driveFileId) {
+          reportsToSave.push({
+            id: rep.id,
+            name: rep.name,
+            isPdf: rep.isPdf,
+            mimeType: rep.mimeType || "application/pdf",
+            sizeMB: rep.sizeMB,
+            driveFileId: rep.driveFileId,
+            previewUrl: rep.previewUrl,
+            viewUrl: rep.viewUrl
+          });
+        }
+      }
+    }
+
+    // Step 3: Save lightweight snapshot.json manifest
+    setCloudProgress(92, "步驟 3/3：寫入分析數據與篩選設定檔 (snapshot.json)...");
+    const manifest = {
+      version: "4.0",
+      title,
+      regionSummary: getRegionSummaryText(),
+      region: {
+        city: state.regionCity,
+        district: state.regionDistrict,
+        circle: state.regionCircle,
+        date: state.regionDate
+      },
+      settings: {
+        cityLimit: state.cityLimit,
+        priceBasis: state.priceBasis,
+        segment: state.segment,
+        selectedRooms: [...state.selectedRooms],
+        selectedProjects: [...state.selectedProjects],
+        excludeCancel: state.excludeCancel,
+        excludeMerged: state.excludeMerged,
+        isolateOutliers: state.isolateOutliers,
+        showOutliers: state.showOutliers,
+        showRecBand: state.showRecBand,
+        xMetric: state.xMetric,
+        xBenchMode: state.xBenchMode,
+        colorMode: state.colorMode,
+        labelMode: state.labelMode,
+        zoomMode: state.zoomMode,
+        quadFilter: state.quadFilter
+      },
+      rawRows: state.rawRows.map(r => ({ ...r })),
+      reportFiles: reportsToSave
+    };
+
+    const saveRes = await callCloudPost(apiUrl, {
+      action: "saveManifest",
+      apiKey,
+      folderId,
+      snapshotId,
+      manifest
+    });
+
+    state.currentSnapshotId = snapshotId;
+    state.currentSnapshotTitle = title;
+    state.currentSnapshotSavedAt = saveRes.savedAt || new Date().toISOString();
+
+    setCloudProgress(100, "全部資料與報表已安全寫入您的個人 Google 雲端硬碟！");
+
+    const urls = buildShareUrls(snapshotId, apiUrl);
+    document.getElementById("iptShareViewUrl").value = urls.viewUrl;
+    document.getElementById("lnkOpenViewUrl").href = urls.viewUrl;
+    document.getElementById("iptShareEditUrl").value = urls.editUrl;
+    document.getElementById("cloudShareResult").classList.remove("hidden");
+  } catch (err) {
+    alert(`雲端儲存失敗：${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "開始儲存並產生分享網址";
+  }
+}
+
+function applyViewMode(enabled) {
+  state.isViewMode = Boolean(enabled);
+  document.body.classList.toggle("is-view-mode", state.isViewMode);
+  const banner = document.getElementById("viewModeBanner");
+  if (state.isViewMode) {
+    banner.classList.remove("hidden");
+    document.getElementById("viewBannerTitle").textContent = state.currentSnapshotTitle || "區域房型分析快照";
+    const savedDisplay = state.currentSnapshotSavedAt
+      ? new Date(state.currentSnapshotSavedAt).toLocaleString("zh-TW")
+      : "";
+    const regionTxt = getRegionSummaryText();
+    document.getElementById("viewBannerMeta").textContent =
+      [regionTxt ? `研究區域：${regionTxt}` : "", savedDisplay ? `更新時間：${savedDisplay}` : ""].filter(Boolean).join(" ｜ ")
+      || "已載入雲端分析快照（可自由篩選房型、點擊氣泡檢視平面圖與匯出報告）";
+  } else {
+    banner.classList.add("hidden");
+  }
+}
+
+function restoreSnapshotManifest(snapshotId, manifest) {
+  // Clear existing blob URLs
+  state.reportFiles.forEach(r => { if (r.blobUrl) URL.revokeObjectURL(r.blobUrl); });
+
+  state.currentSnapshotId = snapshotId;
+  state.currentSnapshotTitle = manifest.title || "";
+  state.currentSnapshotSavedAt = manifest.savedAt || "";
+
+  // Restore Region fields
+  const reg = manifest.region || {};
+  state.regionCity = reg.city || "台北市";
+  state.regionDistrict = reg.district || "";
+  state.regionCircle = reg.circle || "";
+  state.regionDate = reg.date || "";
+  document.getElementById("selRegionCity").value = state.regionCity;
+  document.getElementById("iptRegionDistrict").value = state.regionDistrict;
+  document.getElementById("iptRegionCircle").value = state.regionCircle;
+  document.getElementById("iptRegionDate").value = state.regionDate;
+
+  // Restore Report files (Cloud Drive URLs)
+  const reps = manifest.reportFiles || [];
+  let maxRepId = 0;
+  state.reportFiles = reps.map(r => {
+    if (r.id > maxRepId) maxRepId = r.id;
+    return {
+      id: r.id,
+      name: r.name,
+      isPdf: Boolean(r.isPdf),
+      mimeType: r.mimeType || "application/pdf",
+      sizeMB: r.sizeMB || "0",
+      blobUrl: null,
+      rawFile: null,
+      driveFileId: r.driveFileId,
+      previewUrl: r.previewUrl || (r.driveFileId ? `https://drive.google.com/file/d/${r.driveFileId}/preview` : null),
+      viewUrl: r.viewUrl || (r.driveFileId ? `https://drive.google.com/file/d/${r.driveFileId}/view` : null),
+      matchedCount: 0
+    };
+  });
+  state.nextReportId = maxRepId + 1;
+
+  // Restore Raw rows
+  const rows = manifest.rawRows || [];
+  let maxRowId = 0;
+  state.rawRows = rows.map(r => {
+    if (r.id > maxRowId) maxRowId = r.id;
+    return { ...r };
+  });
+  state.nextId = maxRowId + 1;
+
+  // Restore Settings & sync DOM controls
+  const st = manifest.settings || {};
+  state.cityLimit = st.cityLimit || 7000;
+  state.priceBasis = st.priceBasis || "withParkingFirst";
+  state.segment = st.segment || "A";
+  state.selectedRooms = new Set(st.selectedRooms || [...new Set(state.rawRows.map(r => r.roomGroup))]);
+  state.selectedProjects = new Set(st.selectedProjects || [...new Set(state.rawRows.map(r => r.project))]);
+  state.excludeCancel = st.excludeCancel !== undefined ? st.excludeCancel : true;
+  state.excludeMerged = st.excludeMerged !== undefined ? st.excludeMerged : false;
+  state.isolateOutliers = st.isolateOutliers !== undefined ? st.isolateOutliers : true;
+  state.showOutliers = st.showOutliers !== undefined ? st.showOutliers : false;
+  state.showRecBand = st.showRecBand !== undefined ? st.showRecBand : true;
+  state.xMetric = st.xMetric || "speed";
+  state.xBenchMode = st.xBenchMode || "mean";
+  state.colorMode = st.colorMode || "quadrant";
+  state.labelMode = st.labelMode || "projectRoom";
+  state.zoomMode = st.zoomMode || "auto";
+  state.quadFilter = st.quadFilter || "ALL";
+  state.selectedUnitId = null;
+
+  document.getElementById("selCityLimit").value = String(state.cityLimit);
+  document.getElementById("selPriceBasis").value = state.priceBasis;
+  document.querySelectorAll("#segBtnGroup button").forEach(b => b.classList.toggle("active", b.dataset.seg === state.segment));
+  document.getElementById("chkExcludeCancel").checked = state.excludeCancel;
+  document.getElementById("chkExcludeMerged").checked = state.excludeMerged;
+  document.getElementById("chkIsolateOutliers").checked = state.isolateOutliers;
+  document.getElementById("chkShowOutliers").checked = state.showOutliers;
+  document.getElementById("chkShowRecBand").checked = state.showRecBand;
+  document.getElementById("selXMetric").value = state.xMetric;
+  document.getElementById("selXBench").value = state.xBenchMode;
+  document.getElementById("selColorMode").value = state.colorMode;
+  document.getElementById("selLabelMode").value = state.labelMode;
+  document.getElementById("selQuadFilter").value = state.quadFilter;
+  document.getElementById("btnZoomAuto").classList.toggle("active", state.zoomMode === "auto");
+  document.getElementById("btnZoomFocus").classList.toggle("active", state.zoomMode === "focus");
+
+  autoMatchReports();
+  applyViewMode(state.isViewMode);
+  refreshAll();
+}
+
+async function loadSnapshotFromCloud(apiUrl, snapshotId, viewMode) {
+  const overlay = document.getElementById("cloudLoadingOverlay");
+  overlay.classList.remove("hidden");
+  document.getElementById("cloudLoadingTitle").textContent = "正在從 Google Drive 載入區域分析快照...";
+  try {
+    const res = await callCloudGet(apiUrl, { action: "load", id: snapshotId });
+    state.isViewMode = Boolean(viewMode);
+    restoreSnapshotManifest(snapshotId, res.manifest);
+  } catch (err) {
+    alert(`載入雲端快照失敗：${err.message}`);
+  } finally {
+    overlay.classList.add("hidden");
+  }
+}
+
+async function refreshCloudSnapshotList() {
+  const cfg = loadLocalCloudConfig();
+  const statusEl = document.getElementById("cloudListStatus");
+  const box = document.getElementById("cloudListContainer");
+
+  if (!cfg.apiUrl || !cfg.apiKey) {
+    statusEl.textContent = "尚未設定 Google Apps Script 連線網址或管理密碼。";
+    box.innerHTML = `<div class="p-4 text-center text-xs fgr-muted bg-[#F7F9EE] rounded-xl border border-dashed border-[#9DC08B]">請先點擊右上角「☁️ 儲存並分享網址」填入您的 Web App 部署網址與管理密碼並測試連線。</div>`;
+    return;
+  }
+
+  statusEl.textContent = "⏳ 正在讀取個人 Google Drive 快照清單...";
+  box.innerHTML = "";
+  try {
+    const res = await callCloudGet(cfg.apiUrl, { action: "list", key: cfg.apiKey });
+    const items = res.items || [];
+    statusEl.textContent = `共找到 ${items.length} 份雲端分析快照`;
+    if (!items.length) {
+      box.innerHTML = `<div class="p-6 text-center text-xs fgr-muted bg-[#F7F9EE] rounded-xl">目前雲端硬碟尚未儲存任何快照。</div>`;
+      return;
+    }
+
+    box.innerHTML = items.map(it => {
+      const savedTime = it.savedAt ? new Date(it.savedAt).toLocaleString("zh-TW") : "—";
+      const urls = buildShareUrls(it.snapshotId, cfg.apiUrl);
+      return `
+        <div class="p-3 rounded-xl border border-[#9DC08B]/70 bg-[#F7F9EE] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div class="text-xs sm:text-sm font-extrabold fgr-title">${escapeHtml(it.title || it.snapshotId)}</div>
+            <div class="text-[11px] fgr-muted mt-0.5">
+              ${it.regionSummary ? `${escapeHtml(it.regionSummary)} ｜ ` : ""}${it.unitCount || 0} 筆戶型 ｜ ${it.reportCount || 0} 份報表 ｜ 更新：${escapeHtml(savedTime)}
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+            <button type="button" class="fgr-btn-primary text-[11px] py-1 px-2.5 cloud-item-load" data-sid="${escapeHtml(it.snapshotId)}">載入編輯</button>
+            <button type="button" class="fgr-btn-secondary text-[11px] py-1 px-2.5 cloud-item-copy" data-url="${escapeHtml(urls.viewUrl)}">複製總監網址</button>
+            <button type="button" class="fgr-btn-danger text-[11px] py-1 px-2 cloud-item-del" data-sid="${escapeHtml(it.snapshotId)}">刪除</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    box.querySelectorAll(".cloud-item-load").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const sid = btn.dataset.sid;
+        document.getElementById("cloudListModal").classList.add("hidden");
+        await loadSnapshotFromCloud(cfg.apiUrl, sid, false);
+      });
+    });
+
+    box.querySelectorAll(".cloud-item-copy").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        await copyTextToClipboard(btn.dataset.url, btn, "已複製總監網址 ✓");
+      });
+    });
+
+    box.querySelectorAll(".cloud-item-del").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const sid = btn.dataset.sid;
+        if (!confirm("確定將此雲端快照移至 Google Drive 垃圾桶？")) return;
+        try {
+          await callCloudPost(cfg.apiUrl, { action: "deleteSnapshot", apiKey: cfg.apiKey, snapshotId: sid });
+          await refreshCloudSnapshotList();
+        } catch (err) {
+          alert(`刪除失敗：${err.message}`);
+        }
+      });
+    });
+  } catch (err) {
+    statusEl.textContent = `讀取失敗：${err.message}`;
+  }
+}
+
+async function copyTextToClipboard(text, btnEl, successLabel) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  }
+  if (btnEl) {
+    const orig = btnEl.textContent;
+    btnEl.textContent = successLabel || "已複製 ✓";
+    setTimeout(() => { btnEl.textContent = orig; }, 1600);
+  }
+}
+
+// ---------------------------------------------------------
 // 11. 事件綁定與雙保險啟動（相容 CodePen 與 GitHub Pages）
 // ---------------------------------------------------------
 function initApp() {
@@ -1789,6 +2309,9 @@ function initApp() {
     state.selectedRooms.clear();
     state.selectedProjects.clear();
     state.selectedUnitId = null;
+    state.currentSnapshotId = null;
+    state.currentSnapshotTitle = "";
+    state.currentSnapshotSavedAt = "";
     clearAllReportFiles();
   });
 
@@ -1960,6 +2483,52 @@ function initApp() {
     manualModal.classList.add("hidden");
     refreshAll();
   });
+
+  // Cloud Save & Share modal bindings
+  const cloudSaveModal = document.getElementById("cloudSaveModal");
+  document.getElementById("btnOpenCloudSave").addEventListener("click", openCloudSaveModal);
+  document.getElementById("btnCloseCloudSave").addEventListener("click", () => cloudSaveModal.classList.add("hidden"));
+  document.getElementById("btnCancelCloudSave").addEventListener("click", () => cloudSaveModal.classList.add("hidden"));
+  document.getElementById("btnTestCloudApi").addEventListener("click", testCloudConnection);
+  document.getElementById("btnConfirmCloudSave").addEventListener("click", executeCloudSave);
+  document.getElementById("btnCopyViewUrl").addEventListener("click", (e) => {
+    copyTextToClipboard(document.getElementById("iptShareViewUrl").value, e.target, "已複製 ✓");
+  });
+  document.getElementById("btnCopyEditUrl").addEventListener("click", (e) => {
+    copyTextToClipboard(document.getElementById("iptShareEditUrl").value, e.target, "已複製 ✓");
+  });
+
+  // Cloud Snapshot Library modal bindings
+  const cloudListModal = document.getElementById("cloudListModal");
+  document.getElementById("btnOpenCloudList").addEventListener("click", () => {
+    cloudListModal.classList.remove("hidden");
+    refreshCloudSnapshotList();
+  });
+  document.getElementById("btnCloseCloudList").addEventListener("click", () => cloudListModal.classList.add("hidden"));
+  document.getElementById("btnDoneCloudList").addEventListener("click", () => cloudListModal.classList.add("hidden"));
+  document.getElementById("btnRefreshCloudList").addEventListener("click", refreshCloudSnapshotList);
+
+  // Executive View Mode toggle back to Edit Mode
+  document.getElementById("btnSwitchToEdit").addEventListener("click", () => {
+    applyViewMode(false);
+    refreshAll();
+  });
+
+  // Check URL parameters for shared cloud snapshot (?share=...&ep=...&mode=view)
+  const urlParams = new URLSearchParams(window.location.search);
+  const shareId = urlParams.get("share");
+  const epId = urlParams.get("ep");
+  const modeParam = urlParams.get("mode");
+  if (shareId) {
+    const localCfg = loadLocalCloudConfig();
+    const resolvedApiUrl = buildGasUrlFromDeploymentId(epId) || DEFAULT_CLOUD_API_URL || localCfg.apiUrl;
+    if (resolvedApiUrl) {
+      loadSnapshotFromCloud(resolvedApiUrl, shareId, modeParam === "view");
+      return;
+    } else {
+      alert("分享網址缺少雲端端點參數 (ep)，請向分享者確認完整連結。");
+    }
+  }
 
   // Initialize clean empty workspace
   refreshAll();

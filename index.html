@@ -31,12 +31,28 @@
           </p>
         </div>
         <div class="flex items-center gap-2 flex-wrap no-print">
-          <button type="button" id="btnTplXlsx" class="fgr-btn-ghost">下載 15 欄範本 (.xlsx)</button>
-          <button type="button" id="btnTplCsv" class="fgr-btn-ghost">下載範本 (.csv)</button>
+          <button type="button" id="btnOpenCloudSave" class="fgr-btn-accent edit-only">☁️ 儲存並分享網址</button>
+          <button type="button" id="btnOpenCloudList" class="fgr-btn-ghost edit-only">📂 雲端快照庫</button>
+          <button type="button" id="btnTplXlsx" class="fgr-btn-ghost edit-only">下載 15 欄範本 (.xlsx)</button>
+          <button type="button" id="btnTplCsv" class="fgr-btn-ghost edit-only">下載範本 (.csv)</button>
           <button type="button" id="btnPrintPdf" class="fgr-btn-print">列印 / 輸出 A4 PDF</button>
         </div>
       </div>
     </header>
+
+    <!-- Executive Read-Only View Mode Banner (Shown when ?share=...&mode=view) -->
+    <div id="viewModeBanner" class="hidden fgr-view-banner rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 no-print">
+      <div class="flex items-start sm:items-center gap-2.5">
+        <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#40513B] text-[#EDF1D6] shrink-0">簡報檢視模式</span>
+        <div>
+          <div class="text-sm font-extrabold fgr-title" id="viewBannerTitle">區域房型分析快照</div>
+          <div class="text-xs fgr-muted" id="viewBannerMeta">雲端載入中...</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="btnSwitchToEdit" class="fgr-btn-outline text-xs">切換為完整編輯模式</button>
+      </div>
+    </div>
 
     <!-- Print-Only Region Scope Header -->
     <div id="printRegionHeader" class="hidden print-only-block border-b-2 border-[#40513B] pb-2 mb-2 text-xs">
@@ -47,7 +63,7 @@
     <!-- ===================================================== -->
     <!-- Section 1: Multi-Project Data & Report Import         -->
     <!-- ===================================================== -->
-    <section class="fgr-card p-4 sm:p-5 no-print">
+    <section class="fgr-card p-4 sm:p-5 no-print edit-only">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
         <div class="flex items-center gap-2">
           <span class="fgr-step-num">1</span>
@@ -108,7 +124,7 @@
     <!-- ===================================================== -->
     <!-- Section 2: Research Audit Engine Status Bar & Drawer  -->
     <!-- ===================================================== -->
-    <section class="fgr-card p-3.5 sm:px-5 no-print">
+    <section class="fgr-card p-3.5 sm:px-5 no-print edit-only">
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
         <div class="flex items-center flex-wrap gap-x-4 gap-y-1.5 text-xs sm:text-sm">
           <span class="font-bold fgr-title">研究除錯稽核引擎</span>
@@ -156,7 +172,7 @@
     <section class="space-y-4 no-print">
 
       <!-- Region Scope Metadata Bar (4 Fields) -->
-      <div class="fgr-card p-3.5 sm:px-5">
+      <div class="fgr-card p-3.5 sm:px-5 edit-only">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div class="flex items-center gap-2 shrink-0">
             <span class="fgr-step-num">區</span>
@@ -581,6 +597,135 @@
         <button type="button" id="btnCancelManual" class="fgr-btn-outline">取消</button>
         <button type="button" id="btnConfirmManual" class="fgr-btn-primary">加入分析矩陣</button>
       </div>
+    </div>
+  </div>
+
+
+  <!-- ======================================================= -->
+  <!-- Modal 3: Cloud Save & Generate Share URL (Google Drive) -->
+  <!-- ======================================================= -->
+  <div id="cloudSaveModal" class="fgr-modal hidden no-print">
+    <div class="fgr-modal-box max-w-2xl max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3 pb-2 border-b fgr-border-soft">
+        <div>
+          <h3 class="text-base font-bold fgr-title">☁️ 儲存分析快照至個人 Google Drive 並產生分享網址</h3>
+          <p class="text-[11px] fgr-muted mt-0.5">資料與報表將加密保存於您的個人 Google 雲端硬碟，不會寫入公開 GitHub 儲存庫</p>
+        </div>
+        <button type="button" id="btnCloseCloudSave" class="text-xl leading-none fgr-muted hover:opacity-75">&times;</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <!-- Snapshot Title -->
+        <div>
+          <label for="iptCloudTitle" class="block font-bold fgr-title mb-1">本次簡報 / 快照名稱 *</label>
+          <input type="text" id="iptCloudTitle" class="fgr-input w-full" placeholder="例如：台北市信義區 陸保廠生活圈 五案競爭力分析" />
+        </div>
+
+        <!-- GAS Connection Config (Saved locally in browser localStorage) -->
+        <div class="rounded-xl p-3 bg-[#F7F9EE] border border-[#9DC08B]/70 space-y-2.5">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <span class="font-bold fgr-title">Google Apps Script 個人後端連線設定（僅存於本機瀏覽器）</span>
+            <button type="button" id="btnTestCloudApi" class="fgr-btn-outline text-[11px] py-1 px-2.5">測試連線</button>
+          </div>
+          <div>
+            <label for="iptCloudApiUrl" class="block text-[11px] font-semibold fgr-muted mb-0.5">Web App 部署網址（以 /exec 結尾）*</label>
+            <input type="text" id="iptCloudApiUrl" class="fgr-input w-full font-mono text-[11px]" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
+          </div>
+          <div>
+            <label for="iptCloudApiKey" class="block text-[11px] font-semibold fgr-muted mb-0.5">管理密碼（與 Code.gs 的 ADMIN_KEY 一致）*</label>
+            <input type="password" id="iptCloudApiKey" class="fgr-input w-full font-mono text-[11px]" placeholder="輸入您於 Code.gs 設定的 ADMIN_KEY" />
+          </div>
+          <div id="cloudTestStatus" class="hidden text-[11px] font-semibold"></div>
+        </div>
+
+        <!-- Upload Options -->
+        <div class="rounded-xl p-3 bg-white border fgr-border-soft space-y-1.5">
+          <label class="inline-flex items-center gap-2 cursor-pointer font-semibold fgr-title">
+            <input type="checkbox" id="chkUploadReports" checked />
+            <span>一併上傳已暫存之《房型檢核報表》PDF / 家配圖至雲端硬碟</span>
+          </label>
+          <div id="cloudUploadSummary" class="text-[11px] fgr-muted pl-5">
+            目前待儲存：0 筆戶型資料、0 份檢核報表（已上傳過雲端的報表會自動略過不重複傳送）
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div id="cloudProgressWrap" class="hidden space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-semibold fgr-title">
+            <span id="cloudProgressText">準備上傳...</span>
+            <span id="cloudProgressPct">0%</span>
+          </div>
+          <div class="fgr-progress-track">
+            <div id="cloudProgressBar" class="fgr-progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Share Result Box -->
+        <div id="cloudShareResult" class="hidden rounded-xl p-3.5 bg-emerald-50 border border-emerald-300 space-y-2.5">
+          <div class="font-bold text-emerald-900 flex items-center gap-1.5">
+            <span>✅ 儲存成功！可直接將下方網址分享給行銷總監查看：</span>
+          </div>
+
+          <div>
+            <div class="text-[11px] font-bold text-emerald-800 mb-1">1. 行銷總監專用簡報網址（唯讀簡潔模式，隱藏匯入與除錯區）</div>
+            <div class="flex gap-1.5">
+              <input type="text" id="iptShareViewUrl" readonly class="fgr-input flex-1 font-mono text-[11px] bg-white" />
+              <button type="button" id="btnCopyViewUrl" class="fgr-btn-primary text-[11px] px-3">複製網址</button>
+              <a id="lnkOpenViewUrl" href="#" target="_blank" rel="noopener" class="fgr-btn-outline text-[11px] px-2.5">預覽 ↗</a>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-[11px] font-semibold text-emerald-800/90 mb-1">2. 完整編輯網址（日後重新載入修改並覆蓋更新用）</div>
+            <div class="flex gap-1.5">
+              <input type="text" id="iptShareEditUrl" readonly class="fgr-input flex-1 font-mono text-[11px] bg-white" />
+              <button type="button" id="btnCopyEditUrl" class="fgr-btn-secondary text-[11px] px-3">複製網址</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t fgr-border-soft">
+          <button type="button" id="btnCancelCloudSave" class="fgr-btn-outline">關閉</button>
+          <button type="button" id="btnConfirmCloudSave" class="fgr-btn-primary">開始儲存並產生分享網址</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================= -->
+  <!-- Modal 4: Cloud Snapshot Library (Owner Management)      -->
+  <!-- ======================================================= -->
+  <div id="cloudListModal" class="fgr-modal hidden no-print">
+    <div class="fgr-modal-box max-w-2xl max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between mb-3 pb-2 border-b fgr-border-soft">
+        <div>
+          <h3 class="text-base font-bold fgr-title">📂 個人 Google Drive 雲端快照庫</h3>
+          <p class="text-[11px] fgr-muted mt-0.5">管理所有已儲存的區域房型分析快照，支援一鍵重新載入、複製總監網址或移除</p>
+        </div>
+        <button type="button" id="btnCloseCloudList" class="text-xl leading-none fgr-muted hover:opacity-75">&times;</button>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <div id="cloudListStatus" class="text-xs fgr-muted">點擊「重新整理」讀取雲端快照...</div>
+        <button type="button" id="btnRefreshCloudList" class="fgr-btn-secondary text-xs">重新整理清單</button>
+      </div>
+
+      <div id="cloudListContainer" class="flex-1 overflow-y-auto space-y-2 min-h-[160px] max-h-[420px] pr-1"></div>
+
+      <div class="flex justify-end gap-2 mt-3 pt-2 border-t fgr-border-soft">
+        <button type="button" id="btnDoneCloudList" class="fgr-btn-outline">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================= -->
+  <!-- Loading Overlay (When opening a shared snapshot URL)    -->
+  <!-- ======================================================= -->
+  <div id="cloudLoadingOverlay" class="fgr-loading-overlay hidden no-print">
+    <div class="bg-white rounded-2xl px-6 py-5 shadow-xl border border-[#9DC08B] text-center max-w-sm">
+      <div class="w-8 h-8 border-4 border-[#9DC08B] border-t-[#40513B] rounded-full animate-spin mx-auto mb-3"></div>
+      <div class="text-sm font-bold fgr-title" id="cloudLoadingTitle">正在從 Google Drive 載入區域分析快照...</div>
+      <div class="text-xs fgr-muted mt-1">載入完成後將自動繪製競爭力矩陣與檢核報表預覽</div>
     </div>
   </div>
 
