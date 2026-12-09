@@ -2508,9 +2508,13 @@ function initApp() {
   document.getElementById("btnDoneCloudList").addEventListener("click", () => cloudListModal.classList.add("hidden"));
   document.getElementById("btnRefreshCloudList").addEventListener("click", refreshCloudSnapshotList);
 
-  // Executive View Mode toggle back to Edit Mode
+// Executive View Mode <-> Full Edit Mode two-way toggle
   document.getElementById("btnSwitchToEdit").addEventListener("click", () => {
     applyViewMode(false);
+    refreshAll();
+  });
+  document.getElementById("btnSwitchToView").addEventListener("click", () => {
+    applyViewMode(true);
     refreshAll();
   });
 
