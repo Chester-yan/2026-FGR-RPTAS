@@ -1320,17 +1320,48 @@ function renderMatrixChart(comp) {
     };
   });
 
-  const xMaxData = points.length ? Math.max(...points.map(p => p.x)) : 5;
-  const yMinData = points.length ? Math.min(...points.map(p => p.y)) : 60;
-  const yMaxData = points.length ? Math.max(...points.map(p => p.y)) : 180;
+// 1. 動態計算 X 軸上限（完全依匯入資料與基準線自適應，不寫死特定區域常數）
+  const defaultEmptyX = state.xMetric === "monthlyUnits" ? 1.0
+    : (state.xMetric === "rate" ? 100 : 5.0);
 
-  let xAxisMax = Math.max(comp.xBench * 1.6, xMaxData * 1.15, 3);
-  if (state.zoomMode === "focus" && state.xMetric === "speed") {
-    xAxisMax = 4.5;
+  let xAxisMax = defaultEmptyX;
+  if (points.length > 0) {
+    const xs = points.map(p => p.x).sort((a, b) => a - b);
+    const xMaxData = xs[xs.length - 1];
+    const xAutoMax = Math.max(comp.xBench * 1.6, xMaxData * 1.15, 0.1);
+
+  if (state.zoomMode === "focus") {
+      // 聚焦主力區：取第 85 百分位 * 1.25 或基準線 * 2.2，跨區域、跨三種 X 軸指標通用
+      const p85Idx = Math.min(xs.length - 1, Math.floor((xs.length - 1) * 0.85));
+      const xFocusMax = Math.max(xs[p85Idx] * 1.25, comp.xBench * 2.2, 0.1);
+      xAxisMax = Math.min(xAutoMax, xFocusMax);
+    } else {
+      xAxisMax = xAutoMax;
+    }
+
+    if (state.xMetric === "rate" && xMaxData <= 100) {
+      xAxisMax = Math.min(xAxisMax, 110);
+    }
   }
 
-  const yAxisMin = Math.max(0, Math.floor((Math.min(yMinData, 85) - 10) / 10) * 10);
-  const yAxisMax = Math.ceil((Math.max(yMaxData, 160) + 12) / 10) * 10;
+  // 2. 依據目前 X 軸可視範圍內的資料點，動態聯動調整 Y 軸刻度
+  const visiblePoints = points.filter(p => p.x <= xAxisMax);
+  const yTargetPoints = visiblePoints.length ? visiblePoints : points;
+
+  let yAxisMin = 50;
+  let yAxisMax = 160;
+  if (yTargetPoints.length > 0) {
+    const yMinVis = Math.min(...yTargetPoints.map(p => p.y));
+    const yMaxVis = Math.max(...yTargetPoints.map(p => p.y));
+
+    // 強制保留 Y=100% 及格分水嶺在畫面內（至少 90%~110%）；有勾選建議帶時才保留 150% 上緣
+    const yLowerAnchor = Math.min(yMinVis, 90);
+    const yUpperAnchor = Math.max(yMaxVis, state.showRecBand ? 150 : 110);
+    const yPad = Math.max(8, (yUpperAnchor - yLowerAnchor) * 0.12);
+
+    yAxisMin = Math.max(0, Math.floor((yLowerAnchor - yPad) / 10) * 10);
+    yAxisMax = Math.ceil((yUpperAnchor + yPad) / 10) * 10;
+  }
 
   if (state.chartInstance) {
     state.chartInstance.destroy();
