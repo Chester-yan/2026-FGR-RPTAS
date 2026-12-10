@@ -1320,7 +1320,7 @@ function renderMatrixChart(comp) {
     };
   });
 
-// 1. 動態計算 X 軸上限（完全依匯入資料與基準線自適應，不寫死特定區域常數）
+      // 1. 動態計算 X 軸上限（完全依匯入資料與基準線自適應，不寫死特定區域常數）
   const defaultEmptyX = state.xMetric === "monthlyUnits" ? 1.0
     : (state.xMetric === "rate" ? 100 : 5.0);
 
@@ -2504,7 +2504,7 @@ function initApp() {
       scoreStr: score,
       qtyStr: document.getElementById("mQty").value.trim() || "1/10",
       months: document.getElementById("mMonths").value || 12,
-      speed: document.getElementById("mSpeed").value || 1.0,
+      speed: `${document.getElementById("mSpeed").value || 1.0}%`,
       note: document.getElementById("mNote").value.trim()
     });
     state.rawRows.push(rec);
